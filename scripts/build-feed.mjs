@@ -29,8 +29,17 @@ const rules = catalog.products.map(p => ({
   id: p.id,
   m: p.m.map(r => ({ v: r.v && new RegExp(r.v, 'i'), p: r.p && new RegExp(r.p, 'i') })),
 }));
-const matchProducts = (vendor, product) =>
-  rules.filter(r => r.m.some(x => (!x.v || x.v.test(vendor)) && (!x.p || x.p.test(product)))).map(r => r.id);
+// Jede Regel prüft den Hersteller und jeden betroffenen Produktnamen einzeln (nicht zusammengeklebt),
+// damit z. B. ".NET installed on Windows" nicht als Windows-Lücke zählt.
+const matchProducts = (vendor, names) => {
+  const list = names.filter(Boolean);
+  return rules.filter(r => r.m.some(x => (!x.v || x.v.test(vendor)) && (!x.p || list.some(n => x.p.test(n))))).map(r => r.id);
+};
+const GENERIC = /^(multiple products|n\/a|unknown|)$/i;
+const matchItem = it => {
+  const names = it.aff?.length ? it.aff : [it.product];
+  return matchProducts(it.vendor, names.every(n => GENERIC.test(n)) ? [it.title] : names.concat(it.src === 'kev' && /multiple/i.test(it.product) ? [it.title] : []));
+};
 
 const clean = (s, max = 1200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const urlsFrom = text => [...new Set((String(text ?? '').match(/https:\/\/[^\s;,)]+/g) ?? [])
@@ -53,7 +62,7 @@ for (const v of kev.vulnerabilities) {
     exploited: true, ransomware: v.knownRansomwareCampaignUse === 'Known',
     due: v.dueDate || null, cwes: (v.cwes ?? []).slice(0, 4), cvss: null,
     links: urlsFrom(v.notes),
-    products: matchProducts(vendor, `${product} ${v.vulnerabilityName}`),
+    aff: [product], products: [],
   });
 }
 
@@ -97,7 +106,8 @@ function fromCve(rec) {
   const vendor = na(aff[0]?.vendor), product = [...new Set(aff.map(a => na(a.product)).filter(Boolean))].slice(0, 3).join(', ');
   const desc = clean((cna.descriptions ?? []).find(d => /^en/i.test(d.lang))?.value);
   if (!desc || /^rejected|\*\* ?reject/i.test(desc)) return null;
-  const products = matchProducts(vendor, `${product} ${cna.title ?? ''}`);
+  const affAll = [...new Set(aff.map(a => na(a.product)).filter(Boolean))].slice(0, 15);
+  const products = matchItem({ vendor, product, aff: affAll, title: clean(cna.title, 240), src: 'cve' });
   if (cvss < 9 && !products.length) return null;
   const cwes = [...new Set([cna, ...adp].flatMap(c => c.problemTypes ?? []).flatMap(p => p.descriptions ?? []).map(d => d.cweId).filter(Boolean))].slice(0, 4);
   return {
@@ -106,9 +116,30 @@ function fromCve(rec) {
     vendor, product, title: clean(cna.title, 240), desc: desc.slice(0, 500),
     exploited: false, ransomware: false, due: null, cwes, cvss,
     links: (cna.references ?? []).map(r => r.url).filter(u => /^https:\/\//.test(u)).slice(0, 4),
-    products,
+    aff: affAll, products,
   };
 }
+
+// ---- Ältere Meldungen ohne vollständige Produktliste einmalig nachladen
+{
+  const cveUrl = id => { const [, y, n] = id.split('-'); return `https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/${y}/${Math.floor(+n / 1000)}xxx/${id}.json`; };
+  const queue = [...items.values()].filter(i => i.src === 'cve' && !i.aff);
+  let done = 0;
+  const worker = async () => {
+    for (let it; (it = queue.pop());) {
+      try {
+        const rec = await getJson(cveUrl(it.id), 2);
+        const names = (rec.containers?.cna?.affected ?? []).map(a => a.product).filter(p => p && !/^(n\/a|unknown|unspecified)$/i.test(p));
+        it.aff = [...new Set(names.map(p => clean(p, 80)))].slice(0, 15); done++;
+      } catch { /* nächster Lauf */ }
+    }
+  };
+  await Promise.all(Array.from({ length: 12 }, worker));
+  if (done) console.log(`Produktlisten nachgeladen: ${done}`);
+}
+
+// ---- Zuordnung bei jedem Lauf neu berechnen (Katalog kann sich geändert haben)
+for (const it of items.values()) it.products = matchItem(it);
 
 // ---- 3) EPSS (FIRST): Wahrscheinlichkeit eines Angriffs in den nächsten 30 Tagen --
 // Frei nutzbar, Quellenangabe erbeten: "See EPSS at https://www.first.org/epss".
