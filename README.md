@@ -1,4 +1,4 @@
-# Sicherheitsradar (Prototyp)
+# IT-Sicherheitsradar (Prototyp)
 
 Mobile Website, die über Sicherheitslücken und aktiv ausgenutzte Schwachstellen informiert –
 zugeschnitten auf die Produkte, die man nutzt oder betreibt, und in verständlicher Sprache.
@@ -36,6 +36,8 @@ Die Auswahl der Nutzer liegt nur im `localStorage` des Browsers.
 Vor einer Veröffentlichung im App Store bzw. Play Store alle Bedingungen erneut gegen die Originaltexte prüfen.
 
 ## Veröffentlichen
+
+Live: https://squaredp.github.io/it-sicherheitsradar/
 
 Settings → Pages → „Deploy from a branch“ → `main` / root.
 Settings → Actions → General → Workflow permissions → „Read and write“.
