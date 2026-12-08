@@ -1,4 +1,4 @@
-/* Sicherheitsradar – Prototyp. Reines Frontend, liest data/feed.json und data/catalog.json. */
+/* IT-Sicherheitsradar – Prototyp. Reines Frontend, liest data/feed.json und data/catalog.json. */
 'use strict';
 
 const DAY = 86400000;
@@ -207,7 +207,7 @@ function viewApps() {
 function viewInfo() {
   const m = state.feed.meta;
   return `<section class="box" style="margin-top:0"><h2>So funktioniert es</h2>
-      <p>Sicherheitsradar sammelt Meldungen zu Sicherheitslücken aus offiziellen, frei nutzbaren Quellen, ordnet sie den Produkten aus deiner Auswahl zu und erklärt sie in einfacher Sprache.</p>
+      <p>IT-Sicherheitsradar sammelt Meldungen zu Sicherheitslücken aus offiziellen, frei nutzbaren Quellen, ordnet sie den Produkten aus deiner Auswahl zu und erklärt sie in einfacher Sprache.</p>
       <div class="legend">
         <div class="l-1"><span class="badge">Sofort handeln</span><span>Die Lücke wird nachweislich bereits von Angreifern ausgenutzt.</span></div>
         <div class="l-2"><span class="badge">Zeitnah aktualisieren</span><span>Kritische Lücke (Schweregrad 9–10 von 10) oder hohes Angriffsrisiko (ab 10 %), Angriffe bisher nicht bestätigt.</span></div>
