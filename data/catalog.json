@@ -515,7 +515,9 @@
     {
      "v": "fortinet"
     }
-   ]
+   ],
+   "allSev": true,
+   "nvdKeyword": "Fortinet"
   },
   {
    "id": "paloalto",
@@ -526,7 +528,9 @@
     {
      "v": "palo alto"
     }
-   ]
+   ],
+   "allSev": true,
+   "nvdKeyword": "Palo Alto Networks"
   },
   {
    "id": "ivanti",
@@ -537,7 +541,9 @@
     {
      "v": "ivanti"
     }
-   ]
+   ],
+   "allSev": true,
+   "nvdKeyword": "Ivanti"
   },
   {
    "id": "citrix",
@@ -548,7 +554,9 @@
     {
      "v": "citrix|netscaler"
     }
-   ]
+   ],
+   "allSev": true,
+   "nvdKeyword": "Citrix"
   },
   {
    "id": "sonicwall",
@@ -559,7 +567,9 @@
     {
      "v": "sonicwall"
     }
-   ]
+   ],
+   "allSev": true,
+   "nvdKeyword": "SonicWall"
   },
   {
    "id": "sophos",
@@ -570,7 +580,9 @@
     {
      "v": "sophos"
     }
-   ]
+   ],
+   "allSev": true,
+   "nvdKeyword": "Sophos"
   },
   {
    "id": "checkpoint",
@@ -581,7 +593,9 @@
     {
      "v": "check ?point"
     }
-   ]
+   ],
+   "allSev": true,
+   "nvdKeyword": "Check Point"
   },
   {
    "id": "f5",
@@ -593,7 +607,9 @@
      "v": "^f5",
      "p": "big-?ip"
     }
-   ]
+   ],
+   "allSev": true,
+   "nvdKeyword": "F5 BIG-IP"
   },
   {
    "id": "juniper",
@@ -630,7 +646,9 @@
      "v": "broadcom",
      "p": "vmware|esxi|vcenter|aria|nsx"
     }
-   ]
+   ],
+   "allSev": true,
+   "nvdKeyword": "VMware"
   },
   {
    "id": "servicenow",
@@ -655,7 +673,9 @@
     {
      "v": "^sap(\\b|_)"
     }
-   ]
+   ],
+   "allSev": true,
+   "nvdKeyword": "SAP"
   },
   {
    "id": "oracle",
@@ -677,7 +697,9 @@
     {
      "v": "atlassian"
     }
-   ]
+   ],
+   "allSev": true,
+   "nvdKeyword": "Atlassian"
   },
   {
    "id": "gitlab",
@@ -688,7 +710,9 @@
     {
      "v": "gitlab"
     }
-   ]
+   ],
+   "allSev": true,
+   "nvdKeyword": "GitLab"
   },
   {
    "id": "jenkins",
@@ -710,7 +734,9 @@
     {
      "v": "veeam"
     }
-   ]
+   ],
+   "allSev": true,
+   "nvdKeyword": "Veeam"
   },
   {
    "id": "proxmox",
@@ -803,7 +829,9 @@
     {
      "v": "zimbra|synacor"
     }
-   ]
+   ],
+   "allSev": true,
+   "nvdKeyword": "Zimbra"
   },
   {
    "id": "roundcube",

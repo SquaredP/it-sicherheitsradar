@@ -215,7 +215,7 @@ function viewInfo() {
       <div class="legend">
         <div class="l-1"><span class="badge">Sofort handeln</span><span>Die Lücke wird nachweislich bereits von Angreifern ausgenutzt.</span></div>
         <div class="l-2"><span class="badge">Zeitnah aktualisieren</span><span>Kritische Lücke (Schweregrad 9–10 von 10) oder hohes Angriffsrisiko (ab 10 %), Angriffe bisher nicht bestätigt.</span></div>
-        <div class="l-3"><span class="badge">Im Blick behalten</span><span>Schwere Lücke (7–8,9) in einem Produkt aus dem Katalog.</span></div>
+        <div class="l-3"><span class="badge">Im Blick behalten</span><span>Schwere Lücke (7–8,9) in einem Produkt aus dem Katalog. Bei wichtigen Unternehmensplattformen (z. B. ServiceNow, SAP, VMware, Fortinet) auch mittlere Lücken.</span></div>
       </div>
       <p style="margin-top:12px"><b>Angriffsrisiko:</b> Wie wahrscheinlich eine Lücke in den nächsten 30 Tagen angegriffen wird, schätzt das Prognosemodell EPSS täglich neu – von „gering“ (unter 1 %) über „erhöht“ und „hoch“ (ab 10 %) bis „sehr hoch“ (ab 50 %).</p></section>
     <section class="box"><h2>Wie verlässlich ist das?</h2>
