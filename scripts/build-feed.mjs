@@ -152,11 +152,13 @@ try {
   const meta = await getJson(CSAF_META, 2);
   const dirs = (meta.distributions ?? []).map(d => d.directory_url).filter(u => /^https:\/\//.test(u ?? '')).map(u => u.replace(/\/?$/, '/'));
   const since = widMap.since ?? new Date(now - WID_DAYS * DAY).toISOString();
+  console.log('CSAF-Verzeichnisse:', JSON.stringify(dirs), 'seit', since, '| Keys:', Object.keys(meta).join(','));
   let newest = since;
   for (const dir of dirs) {
     const r = await fetch(dir + 'changes.csv', { signal: AbortSignal.timeout(60000) });
     if (!r.ok) throw new Error(`changes.csv ${r.status}`);
     const rows = (await r.text()).split('\n').map(l => l.split(',').map(s => s.replace(/^"|"$/g, '').trim())).filter(x => x[0] && x[1] > since);
+    console.log('changes.csv', dir, 'Zeilen neu:', rows.length);
     for (const x of rows) if (x[1] > newest) newest = x[1];
     const queue = rows.map(x => dir + x[0]);
     const worker = async () => {
