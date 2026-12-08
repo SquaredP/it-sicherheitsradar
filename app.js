@@ -226,6 +226,8 @@ function viewInfo() {
         <li>${ext('CISA KEV-Katalog', 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog')}: aktiv ausgenutzte Lücken (CC0 1.0). Keine Billigung durch CISA oder DHS.</li>
         <li>${ext('CVE-Programm', 'https://www.cve.org/')}: neue Lücken und Schweregrad. CVE® ist eine Marke der MITRE Corporation; Nutzung gemäß den ${ext('CVE Terms of Use', 'https://www.cve.org/Legal/TermsOfUse')}.</li>
         <li>${ext('FIRST EPSS', 'https://www.first.org/epss')}: Angriffsrisiko. See EPSS at https://www.first.org/epss.</li>
+        <li>${ext('NVD', 'https://nvd.nist.gov/')}: Abgleich von CVE-Nummern für ältere Herstellermeldungen. This product uses the NVD API but is not endorsed or certified by the NVD.</li>
+        <li>${ext('ServiceNow', 'https://support.servicenow.com/')}: Lücken aus der CVE-Liste; Support-Artikel werden nur verlinkt.</li>
         <li>${ext('BSI / CERT-Bund', 'https://wid.cert-bund.de/')}: nur Verweise auf deutsche Sicherheitsmeldungen und deren Risikostufe. Die Texte selbst werden nicht übernommen.</li>
       </ul></section>
     <section class="box"><h2>Datenschutz</h2>
@@ -266,6 +268,8 @@ function riskBox(it) {
 // ---- Detail --------------------------------------------------------------------
 function adviceHtml(it) {
   const li = [];
+  const kb = it.links.find(u => /support\.servicenow\.com\/kb/.test(u));
+  if (kb) li.push(`ServiceNow beschreibt betroffene Versionen und Patches im <a href="${esc(kb)}" target="_blank" rel="noopener noreferrer">Support-Artikel</a> (Anmeldung im Now Support nötig).`);
   if (it.level === 1) {
     li.push('Installiere <b>jetzt</b> die neuesten Updates des Herstellers.');
     li.push('Gibt es noch kein Update: Befolge die Hinweise des Herstellers oder nutze das Produkt vorerst nicht.');

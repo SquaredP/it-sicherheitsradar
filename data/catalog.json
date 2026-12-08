@@ -641,7 +641,10 @@
     {
      "v": "servicenow"
     }
-   ]
+   ],
+   "allSev": true,
+   "upd": "Instanz auf den im KB-Artikel genannten Patch bzw. die Family-Version aktualisieren (Hotfix über den Now Support/Store); bei gehosteten Instanzen plant ServiceNow das Upgrade meist selbst.",
+   "nvdKeyword": "ServiceNow"
   },
   {
    "id": "sap",

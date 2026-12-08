@@ -28,7 +28,8 @@ Die Auswahl der Nutzer liegt nur im `localStorage` des Browsers.
 | [CISA KEV](https://github.com/cisagov/kev-data) | CC0 1.0; kein CISA-/DHS-Logo, keine Billigung suggerieren | eingebunden |
 | [CVE-Liste](https://github.com/CVEProject/cvelistV5) | CVE Terms of Use (Weitergabe auch kommerziell, MITRE-Copyright-Hinweis nötig) | eingebunden |
 | [FIRST EPSS](https://www.first.org/epss) | frei nutzbar, Quellenangabe erbeten („See EPSS at https://www.first.org/epss“) | eingebunden |
-| NVD API | Public Domain, Pflichthinweis „not endorsed or certified by the NVD“ | optional |
+| NVD API | Public Domain, Pflichthinweis „not endorsed or certified by the NVD“ | nur CVE-Nummern für einmaligen Rückblick |
+| ServiceNow Support-KB | ServiceNow Terms of Use (proprietär) | nur Verlinkung |
 | GitHub Advisory Database | CC BY 4.0 | optional |
 | ENISA EUVD | Nutzungsbedingungen vor Einbindung klären | offen |
 | BSI / CERT-Bund (CSAF) | BSI-Nutzungsbedingungen: Verlinken frei, Texte nur nach Zustimmung | nur Verweis + Risikostufe |

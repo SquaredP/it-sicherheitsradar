@@ -31,6 +31,7 @@ const rules = catalog.products.map(p => ({
 }));
 // Jede Regel prüft den Hersteller und jeden betroffenen Produktnamen einzeln (nicht zusammengeklebt),
 // damit z. B. ".NET installed on Windows" nicht als Windows-Lücke zählt.
+const ALL_SEV = new Set(catalog.products.filter(p => p.allSev).map(p => p.id));
 const matchProducts = (vendor, names) => {
   const list = names.filter(Boolean);
   return rules.filter(r => r.m.some(x => (!x.v || x.v.test(vendor)) && (!x.p || list.some(n => x.p.test(n))))).map(r => r.id);
@@ -94,13 +95,37 @@ try {
   newest = since;
 }
 
+// ---- Einmaliger Rückblick (12 Monate) für Produkte mit allSev+nvdKeyword, z. B. ServiceNow
+// Die NVD liefert nur die CVE-Nummern; Inhalte kommen aus der CVE-Liste.
+// "This product uses the NVD API but is not endorsed or certified by the NVD."
+const backfilled = new Set(old.meta.backfilled ?? []);
+for (const p of catalog.products.filter(p => p.allSev && p.nvdKeyword && !backfilled.has(p.id))) {
+  try {
+    const ids = new Set();
+    for (let k = 0; k < 4; k++) {
+      const end = new Date(now - k * 100 * DAY), start = new Date(end - 100 * DAY);
+      const q = `https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=${encodeURIComponent(p.nvdKeyword)}&pubStartDate=${start.toISOString()}&pubEndDate=${end.toISOString()}`;
+      const r = await getJson(q, 3);
+      for (const v of r.vulnerabilities ?? []) ids.add(v.cve?.id);
+      await new Promise(r => setTimeout(r, 7000)); // NVD-Ratenlimit ohne Schlüssel
+    }
+    let added = 0;
+    for (const id of ids) {
+      if (!/^CVE-\d{4}-\d+$/.test(id ?? '') || items.has(id)) continue;
+      const [, y, n] = id.split('-');
+      try { const it = fromCve(await getJson(`https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/${y}/${Math.floor(+n / 1000)}xxx/${id}.json`, 2)); if (it && it.products.includes(p.id)) { put(it); added++; } } catch { /* */ }
+    }
+    backfilled.add(p.id);
+    console.log(`Rückblick ${p.name}: ${ids.size} CVEs bei der NVD, ${added} übernommen`);
+  } catch (e) { console.warn(`Rückblick ${p.name} fehlgeschlagen:`, e.message); }
+}
+
 function fromCve(rec) {
   if (rec?.cveMetadata?.state !== 'PUBLISHED') return null;
   const cna = rec.containers?.cna ?? {}, adp = rec.containers?.adp ?? [];
   let cvss = 0;
   for (const c of [cna, ...adp]) for (const m of c.metrics ?? [])
     for (const k of ['cvssV4_0', 'cvssV3_1', 'cvssV3_0']) if (m[k]?.baseScore > cvss) cvss = m[k].baseScore;
-  if (cvss < 7) return null;
   const aff = (cna.affected ?? []).filter(a => a.product || a.vendor);
   const na = s => (!s || /^(n\/a|unknown|unspecified)$/i.test(s) ? '' : clean(s, 80));
   const vendor = na(aff[0]?.vendor), product = [...new Set(aff.map(a => na(a.product)).filter(Boolean))].slice(0, 3).join(', ');
@@ -108,13 +133,16 @@ function fromCve(rec) {
   if (!desc || /^rejected|\*\* ?reject/i.test(desc)) return null;
   const affAll = [...new Set(aff.map(a => na(a.product)).filter(Boolean))].slice(0, 15);
   const products = matchItem({ vendor, product, aff: affAll, title: clean(cna.title, 240), src: 'cve' });
+  // Produkte mit allSev (z. B. ServiceNow): alle Lücken, auch mittlere – sonst ab CVSS 7
+  const allSev = products.some(p => ALL_SEV.has(p));
+  if (cvss < 7 && !allSev) return null;
   if (cvss < 9 && !products.length) return null;
   const cwes = [...new Set([cna, ...adp].flatMap(c => c.problemTypes ?? []).flatMap(p => p.descriptions ?? []).map(d => d.cweId).filter(Boolean))].slice(0, 4);
   return {
-    id: rec.cveMetadata.cveId, src: 'cve', level: cvss >= 9 ? 2 : 3,
+    id: rec.cveMetadata.cveId, src: 'cve', level: cvss >= 9 ? 2 : 3, cvss: cvss || null,
     date: (rec.cveMetadata.datePublished ?? now.toISOString()).slice(0, 10),
     vendor, product, title: clean(cna.title, 240), desc: desc.slice(0, 500),
-    exploited: false, ransomware: false, due: null, cwes, cvss,
+    exploited: false, ransomware: false, due: null, cwes,
     links: (cna.references ?? []).map(r => r.url).filter(u => /^https:\/\//.test(u)).slice(0, 4),
     aff: affAll, products,
   };
@@ -241,7 +269,7 @@ let epssOk = 0, epssFail = 0;
 const list = [...items.values()].sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level || b.id.localeCompare(a.id));
 const feed = {
   meta: {
-    generated: now.toISOString(), cveSince: newest,
+    generated: now.toISOString(), cveSince: newest, backfilled: [...backfilled],
     epssDay: epssOk && epssFail === 0 ? epssDay : (fullEpss ? old.meta.epssDay ?? null : epssDay),
     kevVersion: kev.catalogVersion, kevReleased: kev.dateReleased,
     counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length, wid: list.filter(i => i.wid).length },
