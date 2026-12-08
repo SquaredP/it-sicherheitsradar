@@ -31,7 +31,7 @@ Die Auswahl der Nutzer liegt nur im `localStorage` des Browsers.
 | NVD API | Public Domain, Pflichthinweis „not endorsed or certified by the NVD“ | optional |
 | GitHub Advisory Database | CC BY 4.0 | optional |
 | ENISA EUVD | Nutzungsbedingungen vor Einbindung klären | offen |
-| BSI / CERT-Bund WID | keine offene Lizenz erkennbar – nur verlinken oder Genehmigung einholen | offen |
+| BSI / CERT-Bund (CSAF) | BSI-Nutzungsbedingungen: Verlinken frei, Texte nur nach Zustimmung | nur Verweis + Risikostufe |
 
 Vor einer Veröffentlichung im App Store bzw. Play Store alle Bedingungen erneut gegen die Originaltexte prüfen.
 
@@ -41,3 +41,11 @@ Live: https://squaredp.github.io/it-sicherheitsradar/
 
 Settings → Pages → „Deploy from a branch“ → `main` / root.
 Settings → Actions → General → Workflow permissions → „Read and write“.
+
+## Mitmachen
+
+Fehler, fehlende Produkte oder Wünsche bitte als [Issue](https://github.com/SquaredP/it-sicherheitsradar/issues) melden.
+
+## Lizenz
+
+Quelltext unter MIT-Lizenz. Die Daten unterliegen den Bedingungen der jeweiligen Quelle (siehe oben).

@@ -141,6 +141,50 @@ function fromCve(rec) {
 // ---- Zuordnung bei jedem Lauf neu berechnen (Katalog kann sich geändert haben)
 for (const it of items.values()) it.products = matchItem(it);
 
+// ---- BSI/CERT-Bund (WID): nur Verweis + Risikostufe, keine Texte -----------------
+// Quelle: CSAF-Provider von CERT-Bund (TLP:CLEAR). Laut BSI-Nutzungsbedingungen ist Verlinken
+// frei; Texte werden ohne Zustimmung des BSI NICHT übernommen.
+const CSAF_META = 'https://cert-bund.de/.well-known/csaf/provider-metadata.json';
+const WID_DAYS = 60;
+const widMap = await readJson('data/wid.json', { since: null, cves: {} });
+let widNew = 0, widErr = 0;
+try {
+  const meta = await getJson(CSAF_META, 2);
+  const dirs = (meta.distributions ?? []).map(d => d.directory_url).filter(u => /^https:\/\//.test(u ?? '')).map(u => u.replace(/\/?$/, '/'));
+  const since = widMap.since ?? new Date(now - WID_DAYS * DAY).toISOString();
+  let newest = since;
+  for (const dir of dirs) {
+    const r = await fetch(dir + 'changes.csv', { signal: AbortSignal.timeout(60000) });
+    if (!r.ok) throw new Error(`changes.csv ${r.status}`);
+    const rows = (await r.text()).split('\n').map(l => l.split(',').map(s => s.replace(/^"|"$/g, '').trim())).filter(x => x[0] && x[1] > since);
+    for (const x of rows) if (x[1] > newest) newest = x[1];
+    const queue = rows.map(x => dir + x[0]);
+    const worker = async () => {
+      for (let u; (u = queue.pop());) {
+        try {
+          const d = await getJson(u, 2);
+          const doc = d.document ?? {};
+          const id = String(doc.tracking?.id ?? '').replace(/^WID-SEC-W-/, 'WID-SEC-');
+          if (!/^WID-SEC-\d{4}-\d+$/.test(id)) continue;
+          const sev = String(doc.aggregate_severity?.text ?? '').toLowerCase().slice(0, 20);
+          const date = String(doc.tracking?.current_release_date ?? doc.tracking?.initial_release_date ?? '').slice(0, 10);
+          for (const v of d.vulnerabilities ?? []) {
+            if (!/^CVE-\d{4}-\d+$/.test(v.cve ?? '')) continue;
+            const prev = widMap.cves[v.cve];
+            if (!prev || prev.date <= date) { widMap.cves[v.cve] = { id, sev, date }; widNew++; }
+          }
+        } catch { widErr++; }
+      }
+    };
+    await Promise.all(Array.from({ length: 8 }, worker));
+  }
+  if (widErr <= 5) widMap.since = newest;
+} catch (e) { console.warn('CERT-Bund CSAF nicht verarbeitet:', e.message); }
+// nur Einträge behalten, die zu Meldungen im Feed gehören
+widMap.cves = Object.fromEntries(Object.entries(widMap.cves).filter(([c]) => items.has(c)));
+await writeFile(new URL('data/wid.json', ROOT), JSON.stringify(widMap));
+for (const it of items.values()) { const w = widMap.cves[it.id]; if (w) it.wid = { id: w.id, sev: w.sev }; else delete it.wid; }
+
 // ---- 3) EPSS (FIRST): Wahrscheinlichkeit eines Angriffs in den nächsten 30 Tagen --
 // Frei nutzbar, Quellenangabe erbeten: "See EPSS at https://www.first.org/epss".
 // Scores ändern sich täglich -> einmal pro Tag komplett, sonst nur fehlende nachladen.
@@ -183,7 +227,7 @@ const feed = {
     generated: now.toISOString(), cveSince: newest,
     epssDay: epssOk && epssFail === 0 ? epssDay : (fullEpss ? old.meta.epssDay ?? null : epssDay),
     kevVersion: kev.catalogVersion, kevReleased: kev.dateReleased,
-    counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length },
+    counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length, wid: list.filter(i => i.wid).length },
   },
   items: list,
 };
@@ -191,4 +235,4 @@ const same = JSON.stringify(old.items) === JSON.stringify(feed.items) && old.met
 const fresh = old.meta.generated && now - new Date(old.meta.generated) < 3 * 3600000; // spätestens alle 3 h neuer Zeitstempel
 if (same && fresh && !process.argv.includes('--force')) console.log('Keine Änderungen.');
 else await writeFile(new URL('data/feed.json', ROOT), JSON.stringify(feed));
-console.log(`Feed: ${list.length} Meldungen (${feed.meta.counts.exploited} aktiv angegriffen, ${feed.meta.counts.critical} kritisch, ${feed.meta.counts.high} hoch) · ${scanned} neue CVEs geprüft, ${failed} Fehler · EPSS: ${epssOk} Werte, ${epssFail} Fehler`);
+console.log(`Feed: ${list.length} Meldungen (${feed.meta.counts.exploited} aktiv angegriffen, ${feed.meta.counts.critical} kritisch, ${feed.meta.counts.high} hoch) · ${scanned} neue CVEs geprüft, ${failed} Fehler · EPSS: ${epssOk} Werte, ${epssFail} Fehler · WID: ${widNew} Zuordnungen, ${widErr} Fehler, ${list.filter(i => i.wid).length} Meldungen verknüpft`);

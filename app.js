@@ -204,34 +204,53 @@ function viewApps() {
     </section>`;
 }
 
+const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
+const ext = (t, u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`;
 function viewInfo() {
   const m = state.feed.meta;
-  return `<section class="box" style="margin-top:0"><h2>So funktioniert es</h2>
-      <p>IT-Sicherheitsradar sammelt Meldungen zu Sicherheitslücken aus offiziellen, frei nutzbaren Quellen, ordnet sie den Produkten aus deiner Auswahl zu und erklärt sie in einfacher Sprache.</p>
+  return `<section class="box" style="margin-top:0"><h2>Was ist das?</h2>
+      <p>Eine private, kostenlose und werbefreie Warn-App für IT-Sicherheitslücken. Sie sammelt Meldungen aus offiziellen, frei nutzbaren Quellen, ordnet sie den Produkten aus deiner Auswahl zu und erklärt sie in einfacher Sprache. Ein Hobbyprojekt ohne kommerzielle Absicht, ohne Verbindung zu BSI, CISA, FIRST oder einem Hersteller.</p>
+      <p>Der Quelltext ist offen (MIT-Lizenz): ${ext('github.com/SquaredP/it-sicherheitsradar', REPO)}. Dort kannst du ihn prüfen und Fehler melden.</p></section>
+    <section class="box"><h2>Die Warnstufen</h2>
       <div class="legend">
         <div class="l-1"><span class="badge">Sofort handeln</span><span>Die Lücke wird nachweislich bereits von Angreifern ausgenutzt.</span></div>
         <div class="l-2"><span class="badge">Zeitnah aktualisieren</span><span>Kritische Lücke (Schweregrad 9–10 von 10) oder hohes Angriffsrisiko (ab 10 %), Angriffe bisher nicht bestätigt.</span></div>
         <div class="l-3"><span class="badge">Im Blick behalten</span><span>Schwere Lücke (7–8,9) in einem Produkt aus dem Katalog.</span></div>
       </div>
       <p style="margin-top:12px"><b>Angriffsrisiko:</b> Wie wahrscheinlich eine Lücke in den nächsten 30 Tagen angegriffen wird, schätzt das Prognosemodell EPSS täglich neu – von „gering“ (unter 1 %) über „erhöht“ und „hoch“ (ab 10 %) bis „sehr hoch“ (ab 50 %).</p></section>
-    <section class="box"><h2>Wichtige Hinweise</h2>
-      <p>Die verständlichen Erklärungen werden automatisch aus den technischen Angaben abgeleitet und sind bewusst vereinfacht. Maßgeblich sind immer die Hinweise des Herstellers.</p>
-      <p>Dies ist ein Prototyp ohne Gewähr auf Vollständigkeit oder Aktualität. Er ersetzt keine professionelle Sicherheitsüberwachung.</p>
-      <p>Deine Auswahl wird ausschließlich lokal in deinem Browser gespeichert. Es gibt kein Konto und kein Tracking.</p></section>
-    <section class="box"><h2>Quellen und Lizenzen</h2>
-      <table><tr><th>Quelle</th><th>Inhalt</th><th>Lizenz</th></tr>
-        <tr><td><a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener">CISA KEV-Katalog</a></td><td>Aktiv ausgenutzte Lücken</td><td>CC0 1.0</td></tr>
-        <tr><td><a href="https://www.cve.org/" target="_blank" rel="noopener">CVE-Programm</a></td><td>Neue Lücken, Schweregrad</td><td>CVE Terms of Use</td></tr>
-        <tr><td><a href="https://www.first.org/epss" target="_blank" rel="noopener">FIRST EPSS</a></td><td>Angriffsrisiko</td><td>frei, mit Quellenangabe</td></tr></table>
-      <p class="note">See EPSS at <a href="https://www.first.org/epss" target="_blank" rel="noopener">https://www.first.org/epss</a>.</p>
-      <p class="note">Die Nutzung der Daten bedeutet keine Unterstützung oder Billigung dieser Anwendung durch CISA, DHS oder das CVE-Programm. CVE® ist eine eingetragene Marke der MITRE Corporation; CVE-Inhalte © The MITRE Corporation, Nutzung gemäß den <a href="https://www.cve.org/Legal/TermsOfUse" target="_blank" rel="noopener">CVE Terms of Use</a>.</p></section>
+    <section class="box"><h2>Wie verlässlich ist das?</h2>
+      <p>Die verständlichen Erklärungen werden automatisch aus den technischen Angaben abgeleitet und sind bewusst vereinfacht. Die Zuordnung zu deinen Produkten erfolgt über Hersteller- und Produktnamen und kann daneben liegen. Ob deine Version betroffen ist, steht in den Hinweisen des Herstellers – die sind immer maßgeblich.</p>
+      <p>Die Daten werden etwa alle 30 Minuten abgeglichen. Es gibt keine Gewähr auf Vollständigkeit oder Aktualität; die App ersetzt keine professionelle Sicherheitsüberwachung.</p></section>
+    <section class="box"><h2>Datenquellen</h2>
+      <ul>
+        <li>${ext('CISA KEV-Katalog', 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog')}: aktiv ausgenutzte Lücken (CC0 1.0). Keine Billigung durch CISA oder DHS.</li>
+        <li>${ext('CVE-Programm', 'https://www.cve.org/')}: neue Lücken und Schweregrad. CVE® ist eine Marke der MITRE Corporation; Nutzung gemäß den ${ext('CVE Terms of Use', 'https://www.cve.org/Legal/TermsOfUse')}.</li>
+        <li>${ext('FIRST EPSS', 'https://www.first.org/epss')}: Angriffsrisiko. See EPSS at https://www.first.org/epss.</li>
+        <li>${ext('BSI / CERT-Bund', 'https://wid.cert-bund.de/')}: nur Verweise auf deutsche Sicherheitsmeldungen und deren Risikostufe. Die Texte selbst werden nicht übernommen.</li>
+      </ul></section>
+    <section class="box"><h2>Datenschutz</h2>
+      <p>Kein Konto, keine Cookies, keine Werbung, keine Statistik und kein Tracking. Es gibt keinen eigenen Server, der etwas von dir speichert.</p>
+      <p>Nur in deinem Browser gespeichert, nie gesendet: deine Produktauswahl, eigene Suchbegriffe und wann du zuletzt reingeschaut hast. Löschen geht über die Website-Daten des Browsers.</p>
+      <p>Die Seite und alle Meldungen liefert GitHub Pages aus; GitHub führt dabei eigene Zugriffsprotokolle. Deine Auswahl verlässt das Gerät nicht – gefiltert wird im Browser. Externe Links (Hersteller, BSI, CVE) öffnen fremde Seiten mit eigenen Datenschutzregeln.</p></section>
     <section class="box"><h2>Datenstand</h2>
       <dl><dt>Aktualisiert</dt><dd>${new Date(m.generated).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })} Uhr</dd>
         <dt>KEV-Version</dt><dd>${esc(m.kevVersion)}</dd>
         <dt>Meldungen</dt><dd>${m.counts.total} (${m.counts.exploited} aktiv angegriffen, ${m.counts.critical} kritisch, ${m.counts.high} schwer)</dd>
-        <dt>Angriffsrisiko</dt><dd>${m.epssDay ? `für ${m.counts.epss ?? 0} Meldungen, Stand ${new Date(m.epssDay + 'T12:00:00').toLocaleDateString('de-DE')}` : 'wird beim nächsten Abgleich ergänzt'}</dd></dl></section>`;
+        <dt>Angriffsrisiko</dt><dd>${m.epssDay ? `für ${m.counts.epss ?? 0} Meldungen, Stand ${new Date(m.epssDay + 'T12:00:00').toLocaleDateString('de-DE')}` : 'wird beim nächsten Abgleich ergänzt'}</dd>
+        <dt>BSI-Verweise</dt><dd>${m.counts.wid ?? 0} Meldungen</dd></dl></section>
+    <section class="box"><h2>Fehler oder Wünsche?</h2>
+      <p>Bitte als ${ext('Issue auf GitHub', REPO + '/issues')} melden – zum Beispiel ein fehlendes Produkt, eine falsche Zuordnung oder eine unverständliche Erklärung.</p></section>`;
 }
 
+const widUrl = id => `https://wid.cert-bund.de/portal/wid/securityadvisory?name=${encodeURIComponent(id)}`;
+function widBox(it) {
+  if (!it.wid || !/^WID-SEC-\d{4}-\d+$/.test(it.wid.id)) return '';
+  const sev = it.wid.sev ? ` Risikoeinstufung dort: „${esc(it.wid.sev)}“.` : '';
+  return `<section class="box"><h2>Auf Deutsch beim BSI</h2>
+    <p>Das CERT-Bund des BSI hat zu dieser Lücke eine Sicherheitsmeldung veröffentlicht.${sev}</p>
+    <p><a href="${widUrl(it.wid.id)}" target="_blank" rel="noopener noreferrer">${esc(it.wid.id)} im Warn- und Informationsdienst lesen ›</a></p>
+    <p class="note">Externer Link. Quelle: BSI / CERT-Bund. Diese App steht in keiner Verbindung zum BSI.</p></section>`;
+}
 function riskBox(it) {
   const r = risk(it);
   if (!r) return it.level === 1 ? '' : `<section class="box"><h2>Wie wahrscheinlich ist ein Angriff?</h2><p>Für diese neue Lücke gibt es noch keine Einschätzung. Sie wird meist innerhalb eines Tages ergänzt.</p></section>`;
@@ -272,13 +291,14 @@ function detailHtml(it) {
     <section class="box"><h2>Bin ich betroffen?</h2>
       <p>${mine ? 'Wahrscheinlich ja: Das Produkt gehört zu deiner Auswahl. Ob genau deine Version betroffen ist, steht in den Hinweisen des Herstellers.' : 'Nur wenn du das genannte Produkt nutzt. Es gehört nicht zu deiner Auswahl.'}</p></section>
     <section class="box act"><h2>Was soll ich tun?</h2>${adviceHtml(it)}</section>
+    ${widBox(it)}
     <details class="box"><summary>Technische Details</summary>
       <dl><dt>Kennung</dt><dd>${esc(it.id)}</dd>
         ${it.cvss ? `<dt>Schweregrad</dt><dd>${esc(it.cvss)} von 10 (CVSS)</dd>` : ''}
         ${it.epss != null ? `<dt>EPSS</dt><dd>${(it.epss * 100).toLocaleString('de-DE', { maximumFractionDigits: 2 })} % (Perzentil ${Math.round((it.epssPct ?? 0) * 100)})</dd>` : ''}
         ${it.cwes.length ? `<dt>Art</dt><dd>${esc(it.cwes.join(', '))}</dd>` : ''}
         ${it.due ? `<dt>Frist</dt><dd>${new Date(it.due + 'T12:00:00').toLocaleDateString('de-DE')} (Vorgabe für US-Behörden)</dd>` : ''}
-        <dt>Quelle</dt><dd>${it.src === 'kev' ? 'CISA KEV-Katalog' : 'CVE-Programm'}</dd></dl>
+        <dt>Quelle</dt><dd>${it.src === 'kev' ? 'CISA KEV-Katalog' : 'CVE-Programm'}</dd>${it.wid ? `<dt>BSI</dt><dd>${esc(it.wid.id)}</dd>` : ''}</dl>
       <p class="orig" lang="en">${esc(it.title)}${it.title && it.desc ? ' – ' : ''}${esc(it.desc)}</p>
       <ul class="links">${links.map(linkLi).join('')}</ul></details>
     <p class="note">Erklärung automatisch vereinfacht. Maßgeblich sind die Angaben des Herstellers.</p>
