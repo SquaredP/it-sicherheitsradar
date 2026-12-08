@@ -150,17 +150,32 @@ const widMap = await readJson('data/wid.json', { since: null, cves: {} });
 let widNew = 0, widErr = 0;
 try {
   const meta = await getJson(CSAF_META, 2);
-  const dirs = (meta.distributions ?? []).map(d => d.directory_url).filter(u => /^https:\/\//.test(u ?? '')).map(u => u.replace(/\/?$/, '/'));
   const since = widMap.since ?? new Date(now - WID_DAYS * DAY).toISOString();
-  console.log('CSAF-Verzeichnisse:', JSON.stringify(dirs), 'seit', since, '| Keys:', Object.keys(meta).join(','));
   let newest = since;
-  for (const dir of dirs) {
-    const r = await fetch(dir + 'changes.csv', { signal: AbortSignal.timeout(60000) });
-    if (!r.ok) throw new Error(`changes.csv ${r.status}`);
-    const rows = (await r.text()).split('\n').map(l => l.split(',').map(s => s.replace(/^"|"$/g, '').trim())).filter(x => x[0] && x[1] > since);
-    console.log('changes.csv', dir, 'Zeilen neu:', rows.length);
-    for (const x of rows) if (x[1] > newest) newest = x[1];
-    const queue = rows.map(x => dir + x[0]);
+  // Dokument-URLs sammeln: ROLIE-Feeds (CERT-Bund) oder Verzeichnis mit changes.csv
+  const urls = [];
+  for (const dist of meta.distributions ?? []) {
+    for (const f of dist.rolie?.feeds ?? []) {
+      if (!/^https:\/\//.test(f.url ?? '') || !/white|clear/i.test(f.tlp_label ?? 'CLEAR')) continue;
+      const feed = (await getJson(f.url, 2)).feed ?? {};
+      for (const en of feed.entry ?? []) {
+        const upd = String(en.updated ?? en.published ?? '');
+        const src = en.content?.src ?? (en.link ?? []).find(l => l.rel === 'self')?.href;
+        if (upd > since && /^https:\/\//.test(src ?? '')) { urls.push(src); if (upd > newest) newest = upd; }
+      }
+    }
+    const dir = dist.directory_url;
+    if (/^https:\/\//.test(dir ?? '') && !dist.rolie) {
+      const base = dir.replace(/\/?$/, '/');
+      const r = await fetch(base + 'changes.csv', { signal: AbortSignal.timeout(60000) });
+      if (!r.ok) throw new Error(`changes.csv ${r.status}`);
+      for (const x of (await r.text()).split('\n').map(l => l.split(',').map(t => t.replace(/^"|"$/g, '').trim())))
+        if (x[0] && x[1] > since) { urls.push(base + x[0]); if (x[1] > newest) newest = x[1]; }
+    }
+  }
+  console.log(`CERT-Bund CSAF: ${urls.length} neue/geänderte Dokumente seit ${since.slice(0, 10)}`);
+  {
+    const queue = [...new Set(urls)];
     const worker = async () => {
       for (let u; (u = queue.pop());) {
         try {
