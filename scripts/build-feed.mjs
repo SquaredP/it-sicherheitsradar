@@ -110,13 +110,49 @@ function fromCve(rec) {
   };
 }
 
-// ---- 3) Schreiben ------------------------------------------------------------
+// ---- 3) EPSS (FIRST): Wahrscheinlichkeit eines Angriffs in den nächsten 30 Tagen --
+// Frei nutzbar, Quellenangabe erbeten: "See EPSS at https://www.first.org/epss".
+// Scores ändern sich täglich -> einmal pro Tag komplett, sonst nur fehlende nachladen.
+const EPSS_URL = process.env.EPSS_URL ?? 'https://api.first.org/data/v1/epss';
+const epssDay = now.toISOString().slice(0, 10);
+const fullEpss = old.meta.epssDay !== epssDay;
+let epssOk = 0, epssFail = 0;
+{
+  const all = [...items.values()];
+  for (const it of all) {               // alte Werte übernehmen, falls dieser Lauf nichts liefert
+    const o = oldById.get(it.id);
+    if (o?.epss != null && it.epss == null) { it.epss = o.epss; it.epssPct = o.epssPct; }
+  }
+  const ids = all.filter(i => fullEpss || i.epss == null).map(i => i.id);
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += 80) chunks.push(ids.slice(i, i + 80));
+  for (const c of chunks) {
+    try {
+      const r = await getJson(`${EPSS_URL}?cve=${c.join(',')}&limit=${c.length}`, 2);
+      for (const d of r.data ?? []) {
+        const it = items.get(d.cve);
+        if (!it) continue;
+        it.epss = Math.round(parseFloat(d.epss) * 10000) / 10000;
+        it.epssPct = Math.round(parseFloat(d.percentile) * 1000) / 1000;
+        epssOk++;
+      }
+    } catch (e) { epssFail++; if (epssFail === 1) console.warn('EPSS nicht erreichbar:', e.message); }
+  }
+  // Hohe Angriffswahrscheinlichkeit hebt eine Lücke auf "Zeitnah aktualisieren"
+  for (const it of all) {
+    if (it.level === 3 && it.epss >= 0.1) { it.level = 2; it.why = 'epss'; }
+    else if (it.why === 'epss' && !(it.epss >= 0.1)) { it.level = it.cvss >= 9 ? 2 : 3; delete it.why; }
+  }
+}
+
+// ---- 4) Schreiben ------------------------------------------------------------
 const list = [...items.values()].sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level || b.id.localeCompare(a.id));
 const feed = {
   meta: {
     generated: now.toISOString(), cveSince: newest,
+    epssDay: epssOk && epssFail === 0 ? epssDay : (fullEpss ? old.meta.epssDay ?? null : epssDay),
     kevVersion: kev.catalogVersion, kevReleased: kev.dateReleased,
-    counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length },
+    counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length },
   },
   items: list,
 };
@@ -124,4 +160,4 @@ const same = JSON.stringify(old.items) === JSON.stringify(feed.items) && old.met
 const fresh = old.meta.generated && now - new Date(old.meta.generated) < 3 * 3600000; // spätestens alle 3 h neuer Zeitstempel
 if (same && fresh && !process.argv.includes('--force')) console.log('Keine Änderungen.');
 else await writeFile(new URL('data/feed.json', ROOT), JSON.stringify(feed));
-console.log(`Feed: ${list.length} Meldungen (${feed.meta.counts.exploited} aktiv angegriffen, ${feed.meta.counts.critical} kritisch, ${feed.meta.counts.high} hoch) · ${scanned} neue CVEs geprüft, ${failed} Fehler`);
+console.log(`Feed: ${list.length} Meldungen (${feed.meta.counts.exploited} aktiv angegriffen, ${feed.meta.counts.critical} kritisch, ${feed.meta.counts.high} hoch) · ${scanned} neue CVEs geprüft, ${failed} Fehler · EPSS: ${epssOk} Werte, ${epssFail} Fehler`);

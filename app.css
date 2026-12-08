@@ -101,3 +101,8 @@ th{color:var(--muted);font-weight:600;border-top:0}
 .legend .badge{flex:none}
 .warn{background:var(--l2bg);color:var(--ink);border-radius:12px;padding:10px 14px;font-size:14px;margin-bottom:14px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.risk{font-weight:600;border-radius:8px;padding:2px 8px;font-size:12px;border:1px solid currentColor}
+.risk.r2{color:var(--l3)}.risk.r3{color:var(--l2)}.risk.r4{color:var(--l1)}
+.meter{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:4px 0 10px}
+.meter i{display:block;height:100%;border-radius:5px;background:var(--ok)}
+.meter.r2 i{background:var(--l3)}.meter.r3 i{background:var(--l2)}.meter.r4 i{background:var(--l1)}

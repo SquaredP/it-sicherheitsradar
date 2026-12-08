@@ -70,6 +70,16 @@ const teaser = it => it.level === 1
   ? (it.ransomware ? 'Wird für Erpressungs-Angriffe (Ransomware) genutzt. ' : 'Angreifer nutzen diese Lücke bereits aus. ') + EFFECT[effectKind(it)]
   : EFFECT[effectKind(it)];
 
+// ---- Angriffswahrscheinlichkeit (EPSS) ---------------------------------------
+function risk(it) {
+  if (it.epss == null) return null;
+  const p = it.epss;
+  const lvl = p >= 0.5 ? ['sehr hoch', 4] : p >= 0.1 ? ['hoch', 3] : p >= 0.01 ? ['erhöht', 2] : ['gering', 1];
+  const pct = p >= 0.1 ? Math.round(p * 100) + ' %' : p >= 0.01 ? (Math.round(p * 1000) / 10).toLocaleString('de-DE') + ' %' : 'unter 1 %';
+  return { word: lvl[0], n: lvl[1], pct, top: Math.max(1, Math.round((1 - (it.epssPct ?? 0)) * 100)) };
+}
+const riskChip = it => { const r = risk(it); return r && r.n >= 2 ? `<span class="risk r${r.n}" title="Wahrscheinlichkeit eines Angriffs in den nächsten 30 Tagen">Angriffsrisiko ${r.word}</span>` : ''; };
+
 // ---- Datum -----------------------------------------------------------------
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = d => Math.round((Date.parse(today()) - Date.parse(d)) / DAY);
@@ -103,8 +113,9 @@ function entries(items, mineOnly) {
     g.items.push(it); g.level = Math.min(g.level, it.level);
   }
   return out.map(e => (e.t === 'grp' && e.items.length < 3 ? e.items.map(it => ({ t: 'one', it, date: it.date, level: it.level })) : [e])).flat()
-    .sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level);
+    .sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level || maxEpss(b) - maxEpss(a));
 }
+const maxEpss = e => (e.t === 'grp' ? Math.max(0, ...e.items.map(i => i.epss ?? 0)) : e.it.epss ?? 0);
 const grpName = g => (g.pid && state.prod.get(g.pid)?.name) || g.items[0].vendor || 'Verschiedene Produkte';
 
 // ---- Bausteine -----------------------------------------------------------------
@@ -115,15 +126,15 @@ function tagsHtml(it) {
 }
 function cardHtml(e) {
   if (e.t === 'grp') {
-    const crit = e.items.filter(i => i.level === 2).length;
+    const crit = e.items.filter(i => i.level === 2).length, hot = e.items.filter(i => i.epss >= 0.1).length;
     return `<a class="card l-${e.level}" href="#g=${encodeURIComponent(e.key)}">
       <div class="meta"><span class="badge">${LEVEL[e.level].name}</span><span>${dateDe(e.date)}</span>${e.items.some(isNew) ? '<span class="new">Neu</span>' : ''}</div>
       <h3>${esc(grpName(e))}: ${e.items.length} neue Sicherheitslücken</h3>
-      <p>${crit ? `Davon ${crit} kritisch. ` : ''}Mit einem aktuellen Update sind in der Regel alle auf einmal behoben.</p></a>`;
+      <p>${crit ? `Davon ${crit} dringend. ` : ''}${hot ? `${hot} mit hohem Angriffsrisiko. ` : ''}Mit einem aktuellen Update sind in der Regel alle auf einmal behoben.</p></a>`;
   }
   const it = e.it;
   return `<a class="card l-${it.level}" href="#d=${encodeURIComponent(it.id)}">
-    <div class="meta"><span class="badge">${LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span>${isNew(it) ? '<span class="new">Neu</span>' : ''}</div>
+    <div class="meta"><span class="badge">${LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span>${isNew(it) ? '<span class="new">Neu</span>' : ''}${it.level > 1 ? riskChip(it) : ''}</div>
     <h3>${esc(titleDe(it))}</h3><p>${esc(teaser(it))}</p>${tagsHtml(it)}</a>`;
 }
 const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.6v5.9c0 4.7 3.2 8.6 8 10 4.8-1.4 8-5.3 8-10V5.6z"/><path d="m8.6 12 2.4 2.4 4.4-4.8"/></svg>';
@@ -199,9 +210,10 @@ function viewInfo() {
       <p>Sicherheitsradar sammelt Meldungen zu Sicherheitslücken aus offiziellen, frei nutzbaren Quellen, ordnet sie den Produkten aus deiner Auswahl zu und erklärt sie in einfacher Sprache.</p>
       <div class="legend">
         <div class="l-1"><span class="badge">Sofort handeln</span><span>Die Lücke wird nachweislich bereits von Angreifern ausgenutzt.</span></div>
-        <div class="l-2"><span class="badge">Zeitnah aktualisieren</span><span>Kritische Lücke (Schweregrad 9–10 von 10), Angriffe bisher nicht bestätigt.</span></div>
+        <div class="l-2"><span class="badge">Zeitnah aktualisieren</span><span>Kritische Lücke (Schweregrad 9–10 von 10) oder hohes Angriffsrisiko (ab 10 %), Angriffe bisher nicht bestätigt.</span></div>
         <div class="l-3"><span class="badge">Im Blick behalten</span><span>Schwere Lücke (7–8,9) in einem Produkt aus dem Katalog.</span></div>
-      </div></section>
+      </div>
+      <p style="margin-top:12px"><b>Angriffsrisiko:</b> Wie wahrscheinlich eine Lücke in den nächsten 30 Tagen angegriffen wird, schätzt das Prognosemodell EPSS täglich neu – von „gering“ (unter 1 %) über „erhöht“ und „hoch“ (ab 10 %) bis „sehr hoch“ (ab 50 %).</p></section>
     <section class="box"><h2>Wichtige Hinweise</h2>
       <p>Die verständlichen Erklärungen werden automatisch aus den technischen Angaben abgeleitet und sind bewusst vereinfacht. Maßgeblich sind immer die Hinweise des Herstellers.</p>
       <p>Dies ist ein Prototyp ohne Gewähr auf Vollständigkeit oder Aktualität. Er ersetzt keine professionelle Sicherheitsüberwachung.</p>
@@ -209,12 +221,27 @@ function viewInfo() {
     <section class="box"><h2>Quellen und Lizenzen</h2>
       <table><tr><th>Quelle</th><th>Inhalt</th><th>Lizenz</th></tr>
         <tr><td><a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener">CISA KEV-Katalog</a></td><td>Aktiv ausgenutzte Lücken</td><td>CC0 1.0</td></tr>
-        <tr><td><a href="https://www.cve.org/" target="_blank" rel="noopener">CVE-Programm</a></td><td>Neue Lücken, Schweregrad</td><td>CVE Terms of Use</td></tr></table>
+        <tr><td><a href="https://www.cve.org/" target="_blank" rel="noopener">CVE-Programm</a></td><td>Neue Lücken, Schweregrad</td><td>CVE Terms of Use</td></tr>
+        <tr><td><a href="https://www.first.org/epss" target="_blank" rel="noopener">FIRST EPSS</a></td><td>Angriffsrisiko</td><td>frei, mit Quellenangabe</td></tr></table>
+      <p class="note">See EPSS at <a href="https://www.first.org/epss" target="_blank" rel="noopener">https://www.first.org/epss</a>.</p>
       <p class="note">Die Nutzung der Daten bedeutet keine Unterstützung oder Billigung dieser Anwendung durch CISA, DHS oder das CVE-Programm. CVE® ist eine eingetragene Marke der MITRE Corporation; CVE-Inhalte © The MITRE Corporation, Nutzung gemäß den <a href="https://www.cve.org/Legal/TermsOfUse" target="_blank" rel="noopener">CVE Terms of Use</a>.</p></section>
     <section class="box"><h2>Datenstand</h2>
       <dl><dt>Aktualisiert</dt><dd>${new Date(m.generated).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })} Uhr</dd>
         <dt>KEV-Version</dt><dd>${esc(m.kevVersion)}</dd>
-        <dt>Meldungen</dt><dd>${m.counts.total} (${m.counts.exploited} aktiv angegriffen, ${m.counts.critical} kritisch, ${m.counts.high} schwer)</dd></dl></section>`;
+        <dt>Meldungen</dt><dd>${m.counts.total} (${m.counts.exploited} aktiv angegriffen, ${m.counts.critical} kritisch, ${m.counts.high} schwer)</dd>
+        <dt>Angriffsrisiko</dt><dd>${m.epssDay ? `für ${m.counts.epss ?? 0} Meldungen, Stand ${new Date(m.epssDay + 'T12:00:00').toLocaleDateString('de-DE')}` : 'wird beim nächsten Abgleich ergänzt'}</dd></dl></section>`;
+}
+
+function riskBox(it) {
+  const r = risk(it);
+  if (!r) return it.level === 1 ? '' : `<section class="box"><h2>Wie wahrscheinlich ist ein Angriff?</h2><p>Für diese neue Lücke gibt es noch keine Einschätzung. Sie wird meist innerhalb eines Tages ergänzt.</p></section>`;
+  const txt = it.level === 1
+    ? `Die Lücke wird bereits angegriffen. Zusätzlich schätzt das Prognosemodell EPSS die Wahrscheinlichkeit weiterer Angriffsversuche in den nächsten 30 Tagen auf <b>${r.pct}</b>.`
+    : `Das Prognosemodell EPSS schätzt die Wahrscheinlichkeit, dass diese Lücke in den nächsten 30 Tagen angegriffen wird, auf <b>${r.pct}</b>. Damit gehört sie zu den ${r.top <= 50 ? `gefährlichsten ${r.top} %` : 'weniger auffälligen Lücken'} aller bekannten Schwachstellen.`;
+  return `<section class="box"><h2>Wie wahrscheinlich ist ein Angriff?</h2>
+    <div class="meter r${r.n}" role="img" aria-label="Angriffsrisiko ${r.word}"><i style="width:${Math.max(3, Math.round(Math.sqrt(it.epss) * 100))}%"></i></div>
+    <p><b>${r.word[0].toUpperCase() + r.word.slice(1)}.</b> ${txt}</p>
+    ${it.why === 'epss' ? '<p class="note">Wegen des hohen Angriffsrisikos stufen wir diese Lücke als „Zeitnah aktualisieren“ ein.</p>' : ''}</section>`;
 }
 
 // ---- Detail --------------------------------------------------------------------
@@ -241,12 +268,14 @@ function detailHtml(it) {
       <p>${it.level === 1 ? `In <b>${esc(displayName(it))}</b> gibt es eine Sicherheitslücke, die Angreifer bereits für echte Angriffe nutzen.${it.ransomware ? ' Sie wird auch für Erpressungs-Angriffe (Ransomware) eingesetzt.' : ''}`
         : `In <b>${esc(displayName(it))}</b> wurde eine ${it.level === 2 ? 'kritische' : 'schwere'} Sicherheitslücke bekannt. Bestätigte Angriffe sind bisher nicht gemeldet.`}</p></section>
     <section class="box"><h2>Was kann passieren?</h2><p>${EFFECT[effectKind(it)]}</p></section>
+    ${riskBox(it)}
     <section class="box"><h2>Bin ich betroffen?</h2>
       <p>${mine ? 'Wahrscheinlich ja: Das Produkt gehört zu deiner Auswahl. Ob genau deine Version betroffen ist, steht in den Hinweisen des Herstellers.' : 'Nur wenn du das genannte Produkt nutzt. Es gehört nicht zu deiner Auswahl.'}</p></section>
     <section class="box act"><h2>Was soll ich tun?</h2>${adviceHtml(it)}</section>
     <details class="box"><summary>Technische Details</summary>
       <dl><dt>Kennung</dt><dd>${esc(it.id)}</dd>
         ${it.cvss ? `<dt>Schweregrad</dt><dd>${esc(it.cvss)} von 10 (CVSS)</dd>` : ''}
+        ${it.epss != null ? `<dt>EPSS</dt><dd>${(it.epss * 100).toLocaleString('de-DE', { maximumFractionDigits: 2 })} % (Perzentil ${Math.round((it.epssPct ?? 0) * 100)})</dd>` : ''}
         ${it.cwes.length ? `<dt>Art</dt><dd>${esc(it.cwes.join(', '))}</dd>` : ''}
         ${it.due ? `<dt>Frist</dt><dd>${new Date(it.due + 'T12:00:00').toLocaleDateString('de-DE')} (Vorgabe für US-Behörden)</dd>` : ''}
         <dt>Quelle</dt><dd>${it.src === 'kev' ? 'CISA KEV-Katalog' : 'CVE-Programm'}</dd></dl>
@@ -267,7 +296,7 @@ function groupHtml(key) {
     <h1 id="sheetTitle">${esc(grpName(g))}: ${items.length} neue Sicherheitslücken</h1>
     <section class="box act"><h2>Was soll ich tun?</h2><p>Installiere das aktuelle Update – damit sind in der Regel alle diese Lücken auf einmal geschlossen.</p>${p?.upd ? `<p><b>So geht’s:</b> ${esc(p.upd)}</p>` : ''}</section>
     <div class="sec"><h2>Einzelne Lücken</h2><span>${items.filter(i => i.level === 2).length} kritisch</span></div>
-    ${items.sort((a, b) => a.level - b.level || (b.cvss || 0) - (a.cvss || 0)).map(it => cardHtml({ t: 'one', it })).join('')}</div>`;
+    ${items.sort((a, b) => a.level - b.level || (b.epss ?? 0) - (a.epss ?? 0) || (b.cvss || 0) - (a.cvss || 0)).map(it => cardHtml({ t: 'one', it })).join('')}</div>`;
 }
 
 // ---- Routing & Ereignisse -------------------------------------------------------
