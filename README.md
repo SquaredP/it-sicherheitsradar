@@ -1,0 +1,41 @@
+# Sicherheitsradar (Prototyp)
+
+Mobile Website, die über Sicherheitslücken und aktiv ausgenutzte Schwachstellen informiert –
+zugeschnitten auf die Produkte, die man nutzt oder betreibt, und in verständlicher Sprache.
+
+## Aufbau
+
+| Teil | Aufgabe |
+|---|---|
+| `index.html`, `app.css`, `app.js` | Oberfläche (reines Frontend, keine Abhängigkeiten) |
+| `data/catalog.json` | Produktkatalog mit Zuordnungsregeln (Hersteller/Produkt als Regex) und Update-Hinweisen |
+| `data/feed.json` | Aufbereitete Meldungen, wird automatisch erzeugt |
+| `scripts/build-feed.mjs` | Holt die Quellen, ordnet Produkte zu, schreibt den Feed (`node scripts/build-feed.mjs`) |
+| `.github/workflows/feed.yml` | Aktualisiert den Feed alle 30 Minuten |
+
+Die Auswahl der Nutzer liegt nur im `localStorage` des Browsers.
+
+## Warnstufen
+
+1. **Sofort handeln** – Lücke steht im CISA-KEV-Katalog (wird nachweislich ausgenutzt)
+2. **Zeitnah aktualisieren** – CVSS 9,0–10, keine bestätigten Angriffe
+3. **Im Blick behalten** – CVSS 7,0–8,9 in einem Katalogprodukt
+
+## Datenquellen und Lizenzen
+
+| Quelle | Lizenz | Status |
+|---|---|---|
+| [CISA KEV](https://github.com/cisagov/kev-data) | CC0 1.0; kein CISA-/DHS-Logo, keine Billigung suggerieren | eingebunden |
+| [CVE-Liste](https://github.com/CVEProject/cvelistV5) | CVE Terms of Use (Weitergabe auch kommerziell, MITRE-Copyright-Hinweis nötig) | eingebunden |
+| FIRST EPSS | frei nutzbar, Quellenangabe erbeten | geplant |
+| NVD API | Public Domain, Pflichthinweis „not endorsed or certified by the NVD“ | optional |
+| GitHub Advisory Database | CC BY 4.0 | optional |
+| ENISA EUVD | Nutzungsbedingungen vor Einbindung klären | offen |
+| BSI / CERT-Bund WID | keine offene Lizenz erkennbar – nur verlinken oder Genehmigung einholen | offen |
+
+Vor einer Veröffentlichung im App Store bzw. Play Store alle Bedingungen erneut gegen die Originaltexte prüfen.
+
+## Veröffentlichen
+
+Settings → Pages → „Deploy from a branch“ → `main` / root.
+Settings → Actions → General → Workflow permissions → „Read and write“.

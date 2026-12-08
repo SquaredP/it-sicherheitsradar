@@ -1,0 +1,127 @@
+// Baut data/feed.json aus frei lizenzierten Quellen (siehe README):
+//  - CISA Known Exploited Vulnerabilities (CC0)   -> "wird aktiv angegriffen"
+//  - CVE-Liste des CVE-Programms (CVE Terms of Use) -> neue kritische Lücken
+// Läuft ohne Abhängigkeiten mit Node 20+.
+import { readFile, writeFile } from 'node:fs/promises';
+
+const ROOT = new URL('../', import.meta.url);
+const KEV_URL = 'https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json';
+const DELTA_URL = 'https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/deltaLog.json';
+const DAY = 86400000;
+const KEV_DAYS = 365;      // KEV-Einträge der letzten 12 Monate
+const CVE_DAYS = 30;       // kritische CVEs der letzten 30 Tage
+const FIRST_RUN_DAYS = 3;  // Rückblick beim allerersten Lauf
+const now = new Date();
+
+const readJson = async (p, fb) => { try { return JSON.parse(await readFile(new URL(p, ROOT), 'utf8')); } catch { return fb; } };
+const getJson = async (url, tries = 3) => {
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(120000) });
+      if (!r.ok) throw new Error(`${r.status} ${url}`);
+      return await r.json();
+    } catch (e) { if (i >= tries - 1) throw e; await new Promise(r => setTimeout(r, 1500 * (i + 1))); }
+  }
+};
+
+const catalog = await readJson('data/catalog.json');
+const rules = catalog.products.map(p => ({
+  id: p.id,
+  m: p.m.map(r => ({ v: r.v && new RegExp(r.v, 'i'), p: r.p && new RegExp(r.p, 'i') })),
+}));
+const matchProducts = (vendor, product) =>
+  rules.filter(r => r.m.some(x => (!x.v || x.v.test(vendor)) && (!x.p || x.p.test(product)))).map(r => r.id);
+
+const clean = (s, max = 1200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const urlsFrom = text => [...new Set((String(text ?? '').match(/https:\/\/[^\s;,)]+/g) ?? [])
+  .map(u => u.replace(/[?&]utm_[^&]*/g, '').replace(/[.?&]+$/, '')))].slice(0, 6);
+
+const old = await readJson('data/feed.json', { meta: {}, items: [] });
+const oldById = new Map(old.items.map(i => [i.id, i]));
+const items = new Map();
+const put = it => { it.seen = oldById.get(it.id)?.seen ?? now.toISOString(); items.set(it.id, it); };
+
+// ---- 1) CISA KEV -----------------------------------------------------------
+const kev = await getJson(KEV_URL);
+const kevFrom = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
+for (const v of kev.vulnerabilities) {
+  if (v.dateAdded < kevFrom) continue;
+  const vendor = clean(v.vendorProject, 80), product = clean(v.product, 120);
+  put({
+    id: v.cveID, src: 'kev', level: 1, date: v.dateAdded,
+    vendor, product, title: clean(v.vulnerabilityName, 240), desc: clean(v.shortDescription),
+    exploited: true, ransomware: v.knownRansomwareCampaignUse === 'Known',
+    due: v.dueDate || null, cwes: (v.cwes ?? []).slice(0, 4), cvss: null,
+    links: urlsFrom(v.notes),
+    products: matchProducts(vendor, `${product} ${v.vulnerabilityName}`),
+  });
+}
+
+// ---- 2) Neue kritische CVEs --------------------------------------------------
+const cveFrom = new Date(now - CVE_DAYS * DAY).toISOString();
+for (const i of old.items) if (i.src === 'cve' && i.date >= cveFrom.slice(0, 10) && !items.has(i.id)) items.set(i.id, i);
+
+let since = old.meta.cveSince ?? new Date(now - FIRST_RUN_DAYS * DAY).toISOString();
+let newest = since, scanned = 0, failed = 0;
+try {
+  const log = await getJson(DELTA_URL);
+  const todo = new Map();
+  for (const d of log) {
+    if (d.fetchTime <= since) continue;
+    if (d.fetchTime > newest) newest = d.fetchTime;
+    for (const n of d.new ?? []) if (!items.has(n.cveId) && /^https:\/\/raw\.githubusercontent\.com\/CVEProject\/cvelistV5\//.test(n.githubLink)) todo.set(n.cveId, n.githubLink);
+  }
+  const queue = [...todo.entries()];
+  scanned = queue.length;
+  const worker = async () => {
+    for (let e; (e = queue.pop());) {
+      try { const it = fromCve(await getJson(e[1], 2)); if (it) put(it); } catch { failed++; }
+    }
+  };
+  await Promise.all(Array.from({ length: 12 }, worker));
+  if (failed > scanned / 4) newest = since; // zu viele Fehler: beim nächsten Lauf wiederholen
+} catch (e) {
+  console.warn('CVE-Liste nicht verarbeitet:', e.message);
+  newest = since;
+}
+
+function fromCve(rec) {
+  if (rec?.cveMetadata?.state !== 'PUBLISHED') return null;
+  const cna = rec.containers?.cna ?? {}, adp = rec.containers?.adp ?? [];
+  let cvss = 0;
+  for (const c of [cna, ...adp]) for (const m of c.metrics ?? [])
+    for (const k of ['cvssV4_0', 'cvssV3_1', 'cvssV3_0']) if (m[k]?.baseScore > cvss) cvss = m[k].baseScore;
+  if (cvss < 7) return null;
+  const aff = (cna.affected ?? []).filter(a => a.product || a.vendor);
+  const na = s => (!s || /^(n\/a|unknown|unspecified)$/i.test(s) ? '' : clean(s, 80));
+  const vendor = na(aff[0]?.vendor), product = [...new Set(aff.map(a => na(a.product)).filter(Boolean))].slice(0, 3).join(', ');
+  const desc = clean((cna.descriptions ?? []).find(d => /^en/i.test(d.lang))?.value);
+  if (!desc || /^rejected|\*\* ?reject/i.test(desc)) return null;
+  const products = matchProducts(vendor, `${product} ${cna.title ?? ''}`);
+  if (cvss < 9 && !products.length) return null;
+  const cwes = [...new Set([cna, ...adp].flatMap(c => c.problemTypes ?? []).flatMap(p => p.descriptions ?? []).map(d => d.cweId).filter(Boolean))].slice(0, 4);
+  return {
+    id: rec.cveMetadata.cveId, src: 'cve', level: cvss >= 9 ? 2 : 3,
+    date: (rec.cveMetadata.datePublished ?? now.toISOString()).slice(0, 10),
+    vendor, product, title: clean(cna.title, 240), desc: desc.slice(0, 500),
+    exploited: false, ransomware: false, due: null, cwes, cvss,
+    links: (cna.references ?? []).map(r => r.url).filter(u => /^https:\/\//.test(u)).slice(0, 4),
+    products,
+  };
+}
+
+// ---- 3) Schreiben ------------------------------------------------------------
+const list = [...items.values()].sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level || b.id.localeCompare(a.id));
+const feed = {
+  meta: {
+    generated: now.toISOString(), cveSince: newest,
+    kevVersion: kev.catalogVersion, kevReleased: kev.dateReleased,
+    counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length },
+  },
+  items: list,
+};
+const same = JSON.stringify(old.items) === JSON.stringify(feed.items) && old.meta.cveSince === newest;
+const fresh = old.meta.generated && now - new Date(old.meta.generated) < 3 * 3600000; // spätestens alle 3 h neuer Zeitstempel
+if (same && fresh && !process.argv.includes('--force')) console.log('Keine Änderungen.');
+else await writeFile(new URL('data/feed.json', ROOT), JSON.stringify(feed));
+console.log(`Feed: ${list.length} Meldungen (${feed.meta.counts.exploited} aktiv angegriffen, ${feed.meta.counts.critical} kritisch, ${feed.meta.counts.high} hoch) · ${scanned} neue CVEs geprüft, ${failed} Fehler`);

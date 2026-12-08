@@ -1,0 +1,355 @@
+/* Sicherheitsradar – Prototyp. Reines Frontend, liest data/feed.json und data/catalog.json. */
+'use strict';
+
+const DAY = 86400000;
+const LEVEL = {
+  1: { name: 'Sofort handeln', short: 'Wird aktiv angegriffen' },
+  2: { name: 'Zeitnah aktualisieren', short: 'Kritische Lücke' },
+  3: { name: 'Im Blick behalten', short: 'Schwere Lücke' },
+};
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---- Speicher (nur lokal im Browser) ----------------------------------------
+const store = {
+  get(k, fb) { try { const v = localStorage.getItem('sr.' + k); return v == null ? fb : JSON.parse(v); } catch { return fb; } },
+  set(k, v) { try { localStorage.setItem('sr.' + k, JSON.stringify(v)); } catch { /* privater Modus */ } },
+};
+const state = {
+  feed: null, catalog: null, byId: new Map(), prod: new Map(),
+  sel: new Set(store.get('sel', [])),
+  kw: store.get('kw', []),
+  lastVisit: store.get('lastVisit', null),
+  all: { level: 0, days: 30, q: '', limit: 40 },
+  homeDays: 30, appsCtx: 'alle', appsQ: '',
+};
+
+// ---- Verständliche Texte ------------------------------------------------------
+const EFFECT = {
+  rce: 'Angreifer können eigene Programme auf dem Gerät oder Server ausführen – und es im schlimmsten Fall vollständig übernehmen.',
+  mem: 'Ein Fehler in der Speicherverwaltung des Programms. Solche Lücken lassen sich häufig nutzen, um Schadsoftware einzuschleusen oder das Programm zum Absturz zu bringen.',
+  auth: 'Angreifer können sich Zugang verschaffen, ohne sich richtig anmelden zu müssen, oder auf Bereiche zugreifen, die für sie gesperrt sein sollten.',
+  priv: 'Wer bereits einfachen Zugriff auf das System hat, kann sich weitreichende Rechte (zum Beispiel Administrator) verschaffen.',
+  sqli: 'Angreifer können Daten aus der Datenbank der Anwendung auslesen, verändern oder löschen.',
+  xss: 'Über manipulierte Links, Webseiten oder Nachrichten können Angreifer in deinem Namen handeln oder Daten aus deiner Sitzung abgreifen.',
+  path: 'Angreifer können Dateien lesen oder überschreiben, auf die sie keinen Zugriff haben dürften.',
+  ssrf: 'Angreifer können das System dazu bringen, in ihrem Auftrag auf interne, eigentlich geschützte Systeme zuzugreifen.',
+  info: 'Vertrauliche Informationen können an Unbefugte gelangen.',
+  dos: 'Angreifer können das Programm oder Gerät lahmlegen, sodass es nicht mehr erreichbar ist.',
+  csrf: 'Eine manipulierte Webseite kann unbemerkt Aktionen in deinem Namen auslösen, während du angemeldet bist.',
+  other: 'Die Lücke schwächt die Sicherheit des Produkts. Einzelheiten stehen unten in den technischen Details.',
+};
+const CWE = {
+  rce: [77, 78, 94, 95, 502, 434, 917, 1336, 74, 88], mem: [416, 122, 121, 787, 119, 120, 125, 190, 191, 415, 843, 822, 824, 476, 908],
+  auth: [287, 306, 288, 798, 862, 863, 284, 639, 290, 285, 294, 1390, 259, 321], priv: [269, 264, 59, 362, 266, 250, 732, 427, 426],
+  sqli: [89], xss: [79, 80], path: [22, 23, 36, 73], ssrf: [918], info: [200, 201, 209, 532, 522, 312, 319], dos: [400, 770, 674, 835], csrf: [352],
+};
+const CWE_KIND = new Map(Object.entries(CWE).flatMap(([k, ids]) => ids.map(i => ['CWE-' + i, k])));
+function effectKind(it) {
+  const d = (it.title + ' ' + it.desc).toLowerCase();
+  if (/code execution|execut\w* (arbitrary |remote |malicious )?(code|commands?)|command injection|code injection/.test(d)) return 'rce';
+  for (const c of it.cwes) if (CWE_KIND.has(c)) return CWE_KIND.get(c);
+  if (/privilege|elevat/.test(d)) return 'priv';
+  if (/authentication bypass|bypass|unauthenticated|unauthorized/.test(d)) return 'auth';
+  if (/sql injection/.test(d)) return 'sqli';
+  if (/cross-site scripting|xss/.test(d)) return 'xss';
+  if (/traversal/.test(d)) return 'path';
+  if (/denial.of.service/.test(d)) return 'dos';
+  if (/disclos|leak|expos/.test(d)) return 'info';
+  if (/overflow|use.after.free|memory corruption|out-of-bounds/.test(d)) return 'mem';
+  return 'other';
+}
+function displayName(it) {
+  let v = it.vendor || '', p = (it.product || '').replace(/^multiple products$/i, 'mehrere Produkte');
+  if (v && p.toLowerCase().startsWith(v.toLowerCase())) v = '';
+  const n = [v, p].filter(Boolean).join(' ');
+  return n || it.title || it.id;
+}
+const titleDe = it => `${displayName(it)}: ${it.level === 1 ? 'Sicherheitslücke wird aktiv angegriffen' : it.level === 2 ? 'kritische Sicherheitslücke' : 'schwere Sicherheitslücke'}`;
+const teaser = it => it.level === 1
+  ? (it.ransomware ? 'Wird für Erpressungs-Angriffe (Ransomware) genutzt. ' : 'Angreifer nutzen diese Lücke bereits aus. ') + EFFECT[effectKind(it)]
+  : EFFECT[effectKind(it)];
+
+// ---- Datum -----------------------------------------------------------------
+const today = () => new Date().toISOString().slice(0, 10);
+const daysAgo = d => Math.round((Date.parse(today()) - Date.parse(d)) / DAY);
+function dateDe(d) {
+  const n = daysAgo(d);
+  if (n <= 0) return 'Heute';
+  if (n === 1) return 'Gestern';
+  if (n < 7) return `vor ${n} Tagen`;
+  return new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+// ---- Auswahl & Relevanz ------------------------------------------------------
+const kwHit = it => {
+  if (!state.kw.length) return null;
+  const h = `${it.vendor} ${it.product} ${it.title} ${it.desc}`.toLowerCase();
+  return state.kw.find(k => h.includes(k.toLowerCase())) || null;
+};
+const myProducts = it => it.products.filter(p => state.sel.has(p));
+const isMine = it => myProducts(it).length > 0 || !!kwHit(it);
+const isNew = it => state.lastVisit && it.seen > state.lastVisit;
+
+/** Fasst viele gleichartige Lücken eines Tages (z. B. Patchday) zu einer Sammelmeldung zusammen. */
+function entries(items, mineOnly) {
+  const out = [], groups = new Map();
+  for (const it of items) {
+    if (it.level === 1) { out.push({ t: 'one', it, date: it.date, level: 1 }); continue; }
+    const pid = (mineOnly ? myProducts(it)[0] : it.products[0]) || null;
+    const key = `${mineOnly ? 'm' : 'a'}|${it.date}|${pid || it.vendor.toLowerCase() || it.id}`;
+    let g = groups.get(key);
+    if (!g) { g = { t: 'grp', key, pid, items: [], date: it.date, level: 3 }; groups.set(key, g); out.push(g); }
+    g.items.push(it); g.level = Math.min(g.level, it.level);
+  }
+  return out.map(e => (e.t === 'grp' && e.items.length < 3 ? e.items.map(it => ({ t: 'one', it, date: it.date, level: it.level })) : [e])).flat()
+    .sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level);
+}
+const grpName = g => (g.pid && state.prod.get(g.pid)?.name) || g.items[0].vendor || 'Verschiedene Produkte';
+
+// ---- Bausteine -----------------------------------------------------------------
+function tagsHtml(it) {
+  const mine = myProducts(it).map(p => `<span class="tag mine">${esc(state.prod.get(p).name)}</span>`);
+  const k = kwHit(it); if (k) mine.push(`<span class="tag mine">„${esc(k)}“</span>`);
+  return mine.length ? `<div class="tags">${mine.join('')}</div>` : '';
+}
+function cardHtml(e) {
+  if (e.t === 'grp') {
+    const crit = e.items.filter(i => i.level === 2).length;
+    return `<a class="card l-${e.level}" href="#g=${encodeURIComponent(e.key)}">
+      <div class="meta"><span class="badge">${LEVEL[e.level].name}</span><span>${dateDe(e.date)}</span>${e.items.some(isNew) ? '<span class="new">Neu</span>' : ''}</div>
+      <h3>${esc(grpName(e))}: ${e.items.length} neue Sicherheitslücken</h3>
+      <p>${crit ? `Davon ${crit} kritisch. ` : ''}Mit einem aktuellen Update sind in der Regel alle auf einmal behoben.</p></a>`;
+  }
+  const it = e.it;
+  return `<a class="card l-${it.level}" href="#d=${encodeURIComponent(it.id)}">
+    <div class="meta"><span class="badge">${LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span>${isNew(it) ? '<span class="new">Neu</span>' : ''}</div>
+    <h3>${esc(titleDe(it))}</h3><p>${esc(teaser(it))}</p>${tagsHtml(it)}</a>`;
+}
+const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.6v5.9c0 4.7 3.2 8.6 8 10 4.8-1.4 8-5.3 8-10V5.6z"/><path d="m8.6 12 2.4 2.4 4.4-4.8"/></svg>';
+const ALERT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17v.2"/></svg>';
+
+// ---- Ansichten ----------------------------------------------------------------
+function viewHome() {
+  const nSel = state.sel.size + state.kw.length;
+  if (!nSel) {
+    const hot = state.feed.items.filter(i => i.level === 1).slice(0, 5);
+    return `<section class="hero setup">${SHIELD}<div><h1>Was nutzt du?</h1>
+      <p>Wähle deine Geräte, Apps und Systeme aus. Dann zeigen wir dir nur die Warnungen, die dich wirklich betreffen – in verständlicher Sprache.</p>
+      <a class="btn" href="#apps">Auswahl einrichten</a></div></section>
+      <div class="sec"><h2>Aktuell angegriffen</h2><span>weltweit</span></div>${hot.map(it => cardHtml({ t: 'one', it })).join('')}
+      <a class="btn ghost wide" href="#all">Alle Meldungen ansehen</a>`;
+  }
+  const from = new Date(Date.now() - state.homeDays * DAY).toISOString().slice(0, 10);
+  const mineAll = state.feed.items.filter(isMine);
+  const mine = mineAll.filter(i => i.date >= from);
+  const n1 = mine.filter(i => i.level === 1 && daysAgo(i.date) <= 14).length;
+  const n2 = mine.filter(i => i.level === 2 && daysAgo(i.date) <= 14).length;
+  const hero = n1
+    ? `<section class="hero l1">${ALERT}<div><h1>${n1} ${n1 === 1 ? 'Lücke in deinen Produkten wird' : 'Lücken in deinen Produkten werden'} aktiv angegriffen</h1><p>Aus den letzten 14 Tagen. Bitte prüfe die Meldungen und installiere die Updates.</p></div></section>`
+    : n2
+      ? `<section class="hero l2">${ALERT}<div><h1>${n2} kritische ${n2 === 1 ? 'Lücke' : 'Lücken'} in deinen Produkten</h1><p>Noch keine Angriffe bekannt. Bitte aktualisiere zeitnah.</p></div></section>`
+      : `<section class="hero">${SHIELD}<div><h1>Alles ruhig</h1><p>Für deine Auswahl gibt es in den letzten 14 Tagen keine dringenden Warnungen.</p></div></section>`;
+  const urgent = e => (e.level === 1 && daysAgo(e.date) <= 14 ? 0 : 1);
+  const list = entries(mine, true).sort((a, b) => urgent(a) - urgent(b));
+  const more = mineAll.length > mine.length && state.homeDays < 365;
+  return `${hero}<div class="sec"><h2>Meldungen für dich</h2><span>letzte ${state.homeDays === 365 ? '12 Monate' : state.homeDays + ' Tage'}</span></div>
+    ${list.length ? list.map(cardHtml).join('') : '<p class="empty">Keine Meldungen in diesem Zeitraum.</p>'}
+    ${more ? '<button class="btn ghost wide" data-act="homeMore">Ältere Meldungen anzeigen</button>' : ''}`;
+}
+
+function viewAll() {
+  const a = state.all, q = a.q.trim().toLowerCase();
+  const from = a.days ? new Date(Date.now() - a.days * DAY).toISOString().slice(0, 10) : '';
+  const items = state.feed.items.filter(i => (!a.level || i.level === a.level) && i.date >= from &&
+    (!q || `${i.id} ${i.vendor} ${i.product} ${i.title}`.toLowerCase().includes(q)));
+  const list = entries(items, false);
+  const chip = (k, v, label) => `<button class="chip" data-act="all" data-k="${k}" data-v="${v}" aria-pressed="${a[k] === v}">${label}</button>`;
+  return `<input class="search" id="q" type="search" placeholder="Produkt, Hersteller oder CVE-Nummer suchen" value="${esc(a.q)}" aria-label="Meldungen durchsuchen">
+    <div class="chips">${chip('level', 0, 'Alle Stufen')}${chip('level', 1, 'Sofort handeln')}${chip('level', 2, 'Zeitnah aktualisieren')}${chip('level', 3, 'Im Blick behalten')}</div>
+    <div class="chips">${chip('days', 7, '7 Tage')}${chip('days', 30, '30 Tage')}${chip('days', 0, '12 Monate')}</div>
+    <div class="sec"><h2>${list.length} ${list.length === 1 ? 'Meldung' : 'Meldungen'}</h2><span>${items.length} Lücken</span></div>
+    <div id="list">${list.slice(0, a.limit).map(cardHtml).join('') || '<p class="empty">Nichts gefunden.</p>'}</div>
+    ${list.length > a.limit ? '<button class="btn ghost wide" data-act="allMore">Mehr laden</button>' : ''}`;
+}
+
+function viewApps() {
+  const q = state.appsQ.trim().toLowerCase(), ctx = state.appsCtx;
+  const chip = (v, label) => `<button class="chip" data-act="ctx" data-v="${v}" aria-pressed="${ctx === v}">${label}</button>`;
+  const groups = state.catalog.groups.map(g => {
+    const rows = state.catalog.products.filter(p => p.g === g.id && (!q || p.name.toLowerCase().includes(q)) &&
+      (ctx === 'alle' || p.ctx === 'beide' || p.ctx === ctx || state.sel.has(p.id)));
+    return rows.length ? `<section class="grp"><h3>${esc(g.name)}</h3>${rows.map(p =>
+      `<label class="row"><span>${esc(p.name)}</span><input type="checkbox" data-pid="${p.id}" ${state.sel.has(p.id) ? 'checked' : ''}></label>`).join('')}</section>` : '';
+  }).join('');
+  return `<p class="hint">Schalte ein, was du nutzt oder betreust. Die Auswahl bleibt nur auf diesem Gerät gespeichert.</p>
+    <input class="search" id="aq" type="search" placeholder="Produkt suchen" value="${esc(state.appsQ)}" aria-label="Produkte durchsuchen">
+    <div class="chips">${chip('alle', 'Alle')}${chip('privat', 'Privat')}${chip('beruf', 'Beruflich')}</div>
+    ${groups || '<p class="empty">Kein Produkt gefunden – füge es unten als eigenen Begriff hinzu.</p>'}
+    <section class="grp"><h3>Eigene Begriffe</h3>
+      <p class="hint" style="padding:0 14px;margin-bottom:10px">Dein Produkt fehlt? Füge den Namen hinzu, wir durchsuchen alle Meldungen danach.</p>
+      <form class="kw" id="kwForm"><input class="search" id="kwIn" placeholder="z. B. Bitwarden" maxlength="40" aria-label="Eigener Begriff"><button class="btn">Hinzufügen</button></form>
+      <div class="kwl">${state.kw.map((k, i) => `<button data-act="kwDel" data-i="${i}" aria-label="${esc(k)} entfernen">${esc(k)} ✕</button>`).join('')}</div>
+    </section>`;
+}
+
+function viewInfo() {
+  const m = state.feed.meta;
+  return `<section class="box" style="margin-top:0"><h2>So funktioniert es</h2>
+      <p>Sicherheitsradar sammelt Meldungen zu Sicherheitslücken aus offiziellen, frei nutzbaren Quellen, ordnet sie den Produkten aus deiner Auswahl zu und erklärt sie in einfacher Sprache.</p>
+      <div class="legend">
+        <div class="l-1"><span class="badge">Sofort handeln</span><span>Die Lücke wird nachweislich bereits von Angreifern ausgenutzt.</span></div>
+        <div class="l-2"><span class="badge">Zeitnah aktualisieren</span><span>Kritische Lücke (Schweregrad 9–10 von 10), Angriffe bisher nicht bestätigt.</span></div>
+        <div class="l-3"><span class="badge">Im Blick behalten</span><span>Schwere Lücke (7–8,9) in einem Produkt aus dem Katalog.</span></div>
+      </div></section>
+    <section class="box"><h2>Wichtige Hinweise</h2>
+      <p>Die verständlichen Erklärungen werden automatisch aus den technischen Angaben abgeleitet und sind bewusst vereinfacht. Maßgeblich sind immer die Hinweise des Herstellers.</p>
+      <p>Dies ist ein Prototyp ohne Gewähr auf Vollständigkeit oder Aktualität. Er ersetzt keine professionelle Sicherheitsüberwachung.</p>
+      <p>Deine Auswahl wird ausschließlich lokal in deinem Browser gespeichert. Es gibt kein Konto und kein Tracking.</p></section>
+    <section class="box"><h2>Quellen und Lizenzen</h2>
+      <table><tr><th>Quelle</th><th>Inhalt</th><th>Lizenz</th></tr>
+        <tr><td><a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener">CISA KEV-Katalog</a></td><td>Aktiv ausgenutzte Lücken</td><td>CC0 1.0</td></tr>
+        <tr><td><a href="https://www.cve.org/" target="_blank" rel="noopener">CVE-Programm</a></td><td>Neue Lücken, Schweregrad</td><td>CVE Terms of Use</td></tr></table>
+      <p class="note">Die Nutzung der Daten bedeutet keine Unterstützung oder Billigung dieser Anwendung durch CISA, DHS oder das CVE-Programm. CVE® ist eine eingetragene Marke der MITRE Corporation; CVE-Inhalte © The MITRE Corporation, Nutzung gemäß den <a href="https://www.cve.org/Legal/TermsOfUse" target="_blank" rel="noopener">CVE Terms of Use</a>.</p></section>
+    <section class="box"><h2>Datenstand</h2>
+      <dl><dt>Aktualisiert</dt><dd>${new Date(m.generated).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })} Uhr</dd>
+        <dt>KEV-Version</dt><dd>${esc(m.kevVersion)}</dd>
+        <dt>Meldungen</dt><dd>${m.counts.total} (${m.counts.exploited} aktiv angegriffen, ${m.counts.critical} kritisch, ${m.counts.high} schwer)</dd></dl></section>`;
+}
+
+// ---- Detail --------------------------------------------------------------------
+function adviceHtml(it) {
+  const li = [];
+  if (it.level === 1) {
+    li.push('Installiere <b>jetzt</b> die neuesten Updates des Herstellers.');
+    li.push('Gibt es noch kein Update: Befolge die Hinweise des Herstellers oder nutze das Produkt vorerst nicht.');
+  } else if (it.level === 2) li.push('Installiere das Update, sobald es verfügbar ist – am besten noch heute.');
+  else li.push('Spiele das Update bei nächster Gelegenheit ein.');
+  const prods = [...myProducts(it), ...it.products.filter(p => !state.sel.has(p))].map(p => state.prod.get(p)).filter(Boolean);
+  for (const p of prods.filter(p => p.upd).slice(0, 2)) li.push(`<b>${esc(p.name)}:</b> ${esc(p.upd)}`);
+  if (prods.some(p => p.ctx === 'beruf') || !prods.length) li.push('Im Unternehmen: Gib die Meldung an deine IT-Abteilung weiter, wenn du das System nicht selbst betreust.');
+  return `<ul>${li.map(x => `<li>${x}</li>`).join('')}</ul>`;
+}
+const linkLi = u => { try { const h = new URL(u); return h.protocol === 'https:' ? `<li><a href="${esc(h.href)}" target="_blank" rel="noopener noreferrer">${esc(h.hostname.replace(/^www\./, ''))}${esc(h.pathname.length > 1 ? h.pathname.slice(0, 40) : '')}</a></li>` : ''; } catch { return ''; } };
+function detailHtml(it) {
+  const mine = isMine(it);
+  const links = [`https://www.cve.org/CVERecord?id=${it.id}`, ...it.links];
+  return `<button class="back" data-act="back">‹ Zurück</button>
+    <div class="l-${it.level}"><div class="meta"><span class="badge">${LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span></div>
+    <h1 id="sheetTitle">${esc(titleDe(it))}</h1>${tagsHtml(it)}
+    <section class="box"><h2>Was ist passiert?</h2>
+      <p>${it.level === 1 ? `In <b>${esc(displayName(it))}</b> gibt es eine Sicherheitslücke, die Angreifer bereits für echte Angriffe nutzen.${it.ransomware ? ' Sie wird auch für Erpressungs-Angriffe (Ransomware) eingesetzt.' : ''}`
+        : `In <b>${esc(displayName(it))}</b> wurde eine ${it.level === 2 ? 'kritische' : 'schwere'} Sicherheitslücke bekannt. Bestätigte Angriffe sind bisher nicht gemeldet.`}</p></section>
+    <section class="box"><h2>Was kann passieren?</h2><p>${EFFECT[effectKind(it)]}</p></section>
+    <section class="box"><h2>Bin ich betroffen?</h2>
+      <p>${mine ? 'Wahrscheinlich ja: Das Produkt gehört zu deiner Auswahl. Ob genau deine Version betroffen ist, steht in den Hinweisen des Herstellers.' : 'Nur wenn du das genannte Produkt nutzt. Es gehört nicht zu deiner Auswahl.'}</p></section>
+    <section class="box act"><h2>Was soll ich tun?</h2>${adviceHtml(it)}</section>
+    <details class="box"><summary>Technische Details</summary>
+      <dl><dt>Kennung</dt><dd>${esc(it.id)}</dd>
+        ${it.cvss ? `<dt>Schweregrad</dt><dd>${esc(it.cvss)} von 10 (CVSS)</dd>` : ''}
+        ${it.cwes.length ? `<dt>Art</dt><dd>${esc(it.cwes.join(', '))}</dd>` : ''}
+        ${it.due ? `<dt>Frist</dt><dd>${new Date(it.due + 'T12:00:00').toLocaleDateString('de-DE')} (Vorgabe für US-Behörden)</dd>` : ''}
+        <dt>Quelle</dt><dd>${it.src === 'kev' ? 'CISA KEV-Katalog' : 'CVE-Programm'}</dd></dl>
+      <p class="orig" lang="en">${esc(it.title)}${it.title && it.desc ? ' – ' : ''}${esc(it.desc)}</p>
+      <ul class="links">${links.map(linkLi).join('')}</ul></details>
+    <p class="note">Erklärung automatisch vereinfacht. Maßgeblich sind die Angaben des Herstellers.</p>
+    ${navigator.share ? '<button class="btn ghost wide" data-act="share">Meldung teilen</button>' : ''}</div>`;
+}
+function groupHtml(key) {
+  const [mode, date] = key.split('|');
+  const pool = state.feed.items.filter(i => i.level > 1 && i.date === date && (mode !== 'm' || isMine(i)));
+  const g = entries(pool, mode === 'm').find(e => e.key === key);
+  if (!g) return null;
+  const items = g.items;
+  const p = g.pid && state.prod.get(g.pid);
+  return `<button class="back" data-act="back">‹ Zurück</button>
+    <div class="l-${g.level}"><div class="meta"><span class="badge">${LEVEL[g.level].name}</span><span>${dateDe(date)}</span></div>
+    <h1 id="sheetTitle">${esc(grpName(g))}: ${items.length} neue Sicherheitslücken</h1>
+    <section class="box act"><h2>Was soll ich tun?</h2><p>Installiere das aktuelle Update – damit sind in der Regel alle diese Lücken auf einmal geschlossen.</p>${p?.upd ? `<p><b>So geht’s:</b> ${esc(p.upd)}</p>` : ''}</section>
+    <div class="sec"><h2>Einzelne Lücken</h2><span>${items.filter(i => i.level === 2).length} kritisch</span></div>
+    ${items.sort((a, b) => a.level - b.level || (b.cvss || 0) - (a.cvss || 0)).map(it => cardHtml({ t: 'one', it })).join('')}</div>`;
+}
+
+// ---- Routing & Ereignisse -------------------------------------------------------
+const VIEWS = { home: viewHome, all: viewAll, apps: viewApps, info: viewInfo };
+let tab = 'home', sheetReturn = 0;
+function render() {
+  $('#view').innerHTML = VIEWS[tab]();
+  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+  const n = state.sel.size + state.kw.length, b = $('#selCount');
+  b.hidden = !n; b.textContent = n;
+}
+function route() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  const sheet = $('#sheet');
+  let html = null;
+  if (h.startsWith('d=')) { const it = state.byId.get(h.slice(2)); html = it && detailHtml(it); }
+  else if (h.startsWith('g=')) html = groupHtml(h.slice(2));
+  if (html) {
+    if (sheet.hidden) sheetReturn = scrollY;
+    $('#sheetIn').innerHTML = html; sheet.hidden = false; sheet.scrollTop = 0; document.body.style.overflow = 'hidden';
+    return;
+  }
+  const wasOpen = !sheet.hidden;
+  sheet.hidden = true; document.body.style.overflow = '';
+  const t = VIEWS[h] ? h : (h.startsWith('d=') || h.startsWith('g=')) ? tab : 'home';
+  if (t !== tab || !wasOpen) { tab = t; render(); if (!wasOpen) scrollTo(0, 0); }
+  if (wasOpen) scrollTo(0, sheetReturn);
+}
+const saveSel = () => { store.set('sel', [...state.sel]); store.set('kw', state.kw); };
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const act = b.dataset.act;
+  if (act === 'back') { history.length > 1 ? history.back() : (location.hash = '#' + tab); return; }
+  if (act === 'share') { const it = state.byId.get(decodeURIComponent(location.hash.slice(3))); navigator.share({ title: titleDe(it), text: teaser(it), url: location.href }).catch(() => {}); return; }
+  if (act === 'homeMore') state.homeDays = state.homeDays === 30 ? 90 : 365;
+  if (act === 'allMore') state.all.limit += 40;
+  if (act === 'all') { state.all[b.dataset.k] = +b.dataset.v; state.all.limit = 40; }
+  if (act === 'ctx') state.appsCtx = b.dataset.v;
+  if (act === 'kwDel') { state.kw.splice(+b.dataset.i, 1); saveSel(); }
+  render();
+});
+document.addEventListener('change', e => {
+  const pid = e.target.dataset?.pid; if (!pid) return;
+  e.target.checked ? state.sel.add(pid) : state.sel.delete(pid);
+  saveSel();
+  const n = state.sel.size + state.kw.length, b = $('#selCount'); b.hidden = !n; b.textContent = n;
+});
+let deb;
+document.addEventListener('input', e => {
+  if (e.target.id !== 'q' && e.target.id !== 'aq') return;
+  const id = e.target.id; clearTimeout(deb);
+  deb = setTimeout(() => {
+    if (id === 'q') { state.all.q = e.target.value; state.all.limit = 40; } else state.appsQ = e.target.value;
+    render();
+    const el = $('#' + id); el.focus(); el.setSelectionRange(el.value.length, el.value.length);
+  }, 250);
+});
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'kwForm') return;
+  e.preventDefault();
+  const v = $('#kwIn').value.trim();
+  if (v.length >= 3 && !state.kw.some(k => k.toLowerCase() === v.toLowerCase())) { state.kw.push(v); saveSel(); }
+  render();
+});
+addEventListener('hashchange', route);
+
+// ---- Start -----------------------------------------------------------------
+async function load() {
+  const get = async u => { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
+  try {
+    [state.feed, state.catalog] = await Promise.all([get('data/feed.json'), get('data/catalog.json')]);
+  } catch (err) {
+    $('#view').innerHTML = `<section class="hero l2">${ALERT}<div><h1>Daten konnten nicht geladen werden</h1><p>Bitte prüfe deine Internetverbindung und versuche es erneut.</p><button class="btn" onclick="location.reload()">Erneut versuchen</button></div></section>`;
+    return;
+  }
+  state.byId = new Map(state.feed.items.map(i => [i.id, i]));
+  state.prod = new Map(state.catalog.products.map(p => [p.id, p]));
+  state.sel = new Set([...state.sel].filter(p => state.prod.has(p)));
+  const gen = new Date(state.feed.meta.generated), age = (Date.now() - gen) / 3600000;
+  $('#stand').textContent = 'Stand ' + gen.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + (age > 6 ? ' · evtl. veraltet' : '');
+  route();
+  store.set('lastVisit', new Date().toISOString());
+}
+load();
