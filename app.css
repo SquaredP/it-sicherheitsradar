@@ -106,3 +106,16 @@ th{color:var(--muted);font-weight:600;border-top:0}
 .meter{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:4px 0 10px}
 .meter i{display:block;height:100%;border-radius:5px;background:var(--ok)}
 .meter.r2 i{background:var(--l3)}.meter.r3 i{background:var(--l2)}.meter.r4 i{background:var(--l1)}
+.card{position:relative;transition:transform .2s;touch-action:pan-y}
+.card.swiping{transition:none}
+.card.swiping::after{content:attr(data-dir);position:absolute;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase}
+.card.swiping[data-dir=ack]::after{content:"✓ Erledigt";right:-96px}
+.card.swiping[data-dir=pin]::after{content:"★ Merken";left:-90px}
+.card.armed[data-dir=ack]::after{color:var(--ok)}.card.armed[data-dir=pin]::after{color:var(--accent)}
+.card.pinned{box-shadow:inset 0 0 0 2px var(--accent)}
+.acked .card{opacity:.6}
+.swipehint{font-size:12.5px;color:var(--muted);margin:0 2px 4px}
+.markrow{display:flex;gap:10px;margin-top:14px}.markrow .btn{flex:1}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(var(--tab) + 12px + env(safe-area-inset-bottom));z-index:20;max-width:520px;margin:0 auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px}
+#toast[hidden]{display:none}#toast button{background:none;border:0;color:var(--accent);font-weight:700;cursor:pointer;filter:brightness(1.4)}
+main{overflow-x:hidden}

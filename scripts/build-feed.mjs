@@ -107,14 +107,18 @@ for (const p of catalog.products.filter(p => p.allSev && p.nvdKeyword && !backfi
       const q = `https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=${encodeURIComponent(p.nvdKeyword)}&pubStartDate=${start.toISOString()}&pubEndDate=${end.toISOString()}`;
       const r = await getJson(q, 3);
       for (const v of r.vulnerabilities ?? []) ids.add(v.cve?.id);
-      await new Promise(r => setTimeout(r, 7000)); // NVD-Ratenlimit ohne Schlüssel
+      await new Promise(r => setTimeout(r, 6500)); // NVD-Ratenlimit ohne Schlüssel
+      if (Date.now() - now > 18 * 60000) throw new Error('Zeitbudget erschöpft, nächster Lauf');
     }
     let added = 0;
-    for (const id of ids) {
-      if (!/^CVE-\d{4}-\d+$/.test(id ?? '') || items.has(id)) continue;
-      const [, y, n] = id.split('-');
-      try { const it = fromCve(await getJson(`https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/${y}/${Math.floor(+n / 1000)}xxx/${id}.json`, 2)); if (it && it.products.includes(p.id)) { put(it); added++; } } catch { /* */ }
-    }
+    const queue = [...ids].filter(id => /^CVE-\d{4}-\d+$/.test(id ?? '') && !items.has(id));
+    const worker = async () => {
+      for (let id; (id = queue.pop());) {
+        const [, y, n] = id.split('-');
+        try { const it = fromCve(await getJson(`https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/${y}/${Math.floor(+n / 1000)}xxx/${id}.json`, 2)); if (it && it.products.includes(p.id)) { put(it); added++; } } catch { /* */ }
+      }
+    };
+    await Promise.all(Array.from({ length: 12 }, worker));
     backfilled.add(p.id);
     console.log(`Rückblick ${p.name}: ${ids.size} CVEs bei der NVD, ${added} übernommen`);
   } catch (e) { console.warn(`Rückblick ${p.name} fehlgeschlagen:`, e.message); }

@@ -22,6 +22,7 @@ const state = {
   lastVisit: store.get('lastVisit', null),
   all: { level: 0, days: 30, q: '', limit: 40 },
   homeDays: 30, appsCtx: 'alle', appsQ: '',
+  ack: new Set(store.get('ack', [])), pin: new Set(store.get('pin', [])), showAck: false,
 };
 
 // ---- Verständliche Texte ------------------------------------------------------
@@ -127,13 +128,13 @@ function tagsHtml(it) {
 function cardHtml(e) {
   if (e.t === 'grp') {
     const crit = e.items.filter(i => i.level === 2).length, hot = e.items.filter(i => i.epss >= 0.1).length;
-    return `<a class="card l-${e.level}" href="#g=${encodeURIComponent(e.key)}">
+    return `<a class="card l-${e.level}${state.pin.has(e.key) ? ' pinned' : ''}" data-key="${esc(e.key)}" href="#g=${encodeURIComponent(e.key)}">
       <div class="meta"><span class="badge">${LEVEL[e.level].name}</span><span>${dateDe(e.date)}</span>${e.items.some(isNew) ? '<span class="new">Neu</span>' : ''}</div>
       <h3>${esc(grpName(e))}: ${e.items.length} neue Sicherheitslücken</h3>
       <p>${crit ? `Davon ${crit} dringend. ` : ''}${hot ? `${hot} mit hohem Angriffsrisiko. ` : ''}Mit einem aktuellen Update sind in der Regel alle auf einmal behoben.</p></a>`;
   }
   const it = e.it;
-  return `<a class="card l-${it.level}" href="#d=${encodeURIComponent(it.id)}">
+  return `<a class="card l-${it.level}${state.pin.has(it.id) ? ' pinned' : ''}" data-key="${esc(it.id)}" href="#d=${encodeURIComponent(it.id)}">
     <div class="meta"><span class="badge">${LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span>${isNew(it) ? '<span class="new">Neu</span>' : ''}${it.level > 1 ? riskChip(it) : ''}</div>
     <h3>${esc(titleDe(it))}</h3><p>${esc(teaser(it))}</p>${tagsHtml(it)}</a>`;
 }
@@ -154,19 +155,27 @@ function viewHome() {
   const from = new Date(Date.now() - state.homeDays * DAY).toISOString().slice(0, 10);
   const mineAll = state.feed.items.filter(isMine);
   const mine = mineAll.filter(i => i.date >= from);
-  const n1 = mine.filter(i => i.level === 1 && daysAgo(i.date) <= 14).length;
-  const n2 = mine.filter(i => i.level === 2 && daysAgo(i.date) <= 14).length;
+  const open = mine.filter(i => !state.ack.has(i.id));
+  const n1 = open.filter(i => i.level === 1 && daysAgo(i.date) <= 14).length;
+  const n2 = open.filter(i => i.level === 2 && daysAgo(i.date) <= 14).length;
   const hero = n1
     ? `<section class="hero l1">${ALERT}<div><h1>${n1} ${n1 === 1 ? 'Lücke in deinen Produkten wird' : 'Lücken in deinen Produkten werden'} aktiv angegriffen</h1><p>Aus den letzten 14 Tagen. Bitte prüfe die Meldungen und installiere die Updates.</p></div></section>`
     : n2
       ? `<section class="hero l2">${ALERT}<div><h1>${n2} kritische ${n2 === 1 ? 'Lücke' : 'Lücken'} in deinen Produkten</h1><p>Noch keine Angriffe bekannt. Bitte aktualisiere zeitnah.</p></div></section>`
       : `<section class="hero">${SHIELD}<div><h1>Alles ruhig</h1><p>Für deine Auswahl gibt es in den letzten 14 Tagen keine dringenden Warnungen.</p></div></section>`;
   const urgent = e => (e.level === 1 && daysAgo(e.date) <= 14 ? 0 : 1);
-  const list = entries(mine, true).sort((a, b) => urgent(a) - urgent(b));
+  const keyOf = e => (e.t === 'grp' ? e.key : e.it.id);
+  const all = entries(mine, true).sort((a, b) => urgent(a) - urgent(b));
+  const pinned = entries(mineAll, true).filter(e => state.pin.has(keyOf(e)));
+  const acked = all.filter(e => state.ack.has(keyOf(e)) && !state.pin.has(keyOf(e)));
+  const list = all.filter(e => !state.ack.has(keyOf(e)) && !state.pin.has(keyOf(e)));
   const more = mineAll.length > mine.length && state.homeDays < 365;
-  return `${hero}<div class="sec"><h2>Meldungen für dich</h2><span>letzte ${state.homeDays === 365 ? '12 Monate' : state.homeDays + ' Tage'}</span></div>
+  return `${hero}${pinned.length ? `<div class="sec"><h2>Gemerkt</h2><span>${pinned.length}</span></div>${pinned.map(cardHtml).join('')}` : ''}
+    ${state.ack.size + state.pin.size ? "" : `<p class="swipehint">Tipp: Nach links wischen = erledigt, nach rechts = merken.</p>`}
+    <div class="sec"><h2>Meldungen für dich</h2><span>letzte ${state.homeDays === 365 ? '12 Monate' : state.homeDays + ' Tage'}</span></div>
     ${list.length ? list.map(cardHtml).join('') : '<p class="empty">Keine Meldungen in diesem Zeitraum.</p>'}
-    ${more ? '<button class="btn ghost wide" data-act="homeMore">Ältere Meldungen anzeigen</button>' : ''}`;
+    ${more ? '<button class="btn ghost wide" data-act="homeMore">Ältere Meldungen anzeigen</button>' : ''}
+    ${acked.length ? `<button class="btn ghost wide" data-act="showAck">${state.showAck ? 'Erledigte ausblenden' : `${acked.length} erledigte anzeigen`}</button>${state.showAck ? `<div class="acked">${acked.map(cardHtml).join('')}</div>` : ''}` : ''}`;
 }
 
 function viewAll() {
@@ -306,6 +315,7 @@ function detailHtml(it) {
       <p class="orig" lang="en">${esc(it.title)}${it.title && it.desc ? ' – ' : ''}${esc(it.desc)}</p>
       <ul class="links">${links.map(linkLi).join('')}</ul></details>
     <p class="note">Erklärung automatisch vereinfacht. Maßgeblich sind die Angaben des Herstellers.</p>
+    ${markBtns(it.id)}
     ${navigator.share ? '<button class="btn ghost wide" data-act="share">Meldung teilen</button>' : ''}</div>`;
 }
 function groupHtml(key) {
@@ -320,8 +330,53 @@ function groupHtml(key) {
     <h1 id="sheetTitle">${esc(grpName(g))}: ${items.length} neue Sicherheitslücken</h1>
     <section class="box act"><h2>Was soll ich tun?</h2><p>Installiere das aktuelle Update – damit sind in der Regel alle diese Lücken auf einmal geschlossen.</p>${p?.upd ? `<p><b>So geht’s:</b> ${esc(p.upd)}</p>` : ''}</section>
     <div class="sec"><h2>Einzelne Lücken</h2><span>${items.filter(i => i.level === 2).length} kritisch</span></div>
+    ${markBtns(key)}
     ${items.sort((a, b) => a.level - b.level || (b.epss ?? 0) - (a.epss ?? 0) || (b.cvss || 0) - (a.cvss || 0)).map(it => cardHtml({ t: 'one', it })).join('')}</div>`;
 }
+
+// ---- Erledigt / Merken -------------------------------------------------------
+let undo = null, toastT;
+const saveMarks = () => { store.set('ack', [...state.ack]); store.set('pin', [...state.pin]); };
+function mark(kind, key) {
+  const set = kind === 'ack' ? state.ack : state.pin, other = kind === 'ack' ? state.pin : state.ack;
+  const had = set.has(key), hadOther = other.has(key);
+  had ? set.delete(key) : (set.add(key), other.delete(key));
+  saveMarks();
+  undo = () => { had ? set.add(key) : set.delete(key); if (hadOther) other.add(key); saveMarks(); render(); };
+  const t = $('#toast');
+  t.innerHTML = `<span>${had ? (kind === 'ack' ? 'Wieder offen' : 'Nicht mehr gemerkt') : (kind === 'ack' ? 'Als erledigt markiert' : 'Gemerkt – steht jetzt oben')}</span><button data-act="undo">Rückgängig</button>`;
+  t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; undo = null; }, 5000);
+}
+const markBtns = key => `<div class="markrow">
+  <button class="btn ghost" data-act="mark" data-kind="pin" data-key="${esc(key)}">${state.pin.has(key) ? '★ Gemerkt' : '☆ Merken'}</button>
+  <button class="btn ghost" data-act="mark" data-kind="ack" data-key="${esc(key)}">${state.ack.has(key) ? '✓ Erledigt' : 'Erledigt'}</button></div>`;
+
+// Wischgesten auf Karten (nur Touch/Stift, Maus klickt normal)
+let sw = null;
+document.addEventListener('pointerdown', e => {
+  const c = e.target.closest('#view .card[data-key]');
+  if (!c || e.pointerType === 'mouse') return;
+  sw = { c, x: e.clientX, y: e.clientY, dx: 0, on: false };
+});
+document.addEventListener('pointermove', e => {
+  if (!sw) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+  if (!sw.on) { if (Math.abs(dy) > 12) { sw = null; return; } if (Math.abs(dx) < 14) return; sw.on = true; sw.c.classList.add('swiping'); }
+  sw.dx = dx;
+  sw.c.style.transform = `translateX(${dx}px)`;
+  sw.c.dataset.dir = dx < 0 ? 'ack' : 'pin';
+  sw.c.classList.toggle('armed', Math.abs(dx) > 90);
+}, { passive: true });
+const endSwipe = () => {
+  if (!sw) return;
+  const { c, dx, on } = sw; sw = null;
+  c.classList.remove('swiping', 'armed'); c.style.transform = '';
+  if (!on) return;
+  c.addEventListener('click', ev => ev.preventDefault(), { once: true, capture: true });
+  if (Math.abs(dx) > 90) { mark(dx < 0 ? 'ack' : 'pin', c.dataset.key); render(); }
+};
+document.addEventListener('pointerup', endSwipe);
+document.addEventListener('pointercancel', () => { if (sw) { sw.c.classList.remove('swiping', 'armed'); sw.c.style.transform = ''; sw = null; } });
 
 // ---- Routing & Ereignisse -------------------------------------------------------
 const VIEWS = { home: viewHome, all: viewAll, apps: viewApps, info: viewInfo };
@@ -356,6 +411,9 @@ document.addEventListener('click', e => {
   const act = b.dataset.act;
   if (act === 'back') { history.length > 1 ? history.back() : (location.hash = '#' + tab); return; }
   if (act === 'share') { const it = state.byId.get(decodeURIComponent(location.hash.slice(3))); navigator.share({ title: titleDe(it), text: teaser(it), url: location.href }).catch(() => {}); return; }
+  if (act === 'showAck') state.showAck = !state.showAck;
+  if (act === 'undo') { undo?.(); undo = null; $('#toast').hidden = true; }
+  if (act === 'mark') { mark(b.dataset.kind, b.dataset.key); render(); route(); return; }
   if (act === 'homeMore') state.homeDays = state.homeDays === 30 ? 90 : 365;
   if (act === 'allMore') state.all.limit += 40;
   if (act === 'all') { state.all[b.dataset.k] = +b.dataset.v; state.all.limit = 40; }
