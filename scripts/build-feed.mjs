@@ -287,7 +287,7 @@ try {
       const base = dir.replace(/\/?$/, '/');
       const r = await fetch(base + 'changes.csv', { signal: AbortSignal.timeout(60000) });
       if (!r.ok) throw new Error(`changes.csv ${r.status}`);
-      for (const x of (await r.text()).split('\n').map(l => l.split(',').map(t => t.replace(/^"|"$/g, '').trim())))
+      for (const x of (await r.text()).split('\n').map(l => l.split(',').map(t => t.trim().replace(/^"|"$/g, ''))))
         if (x[0] && x[1] > since) { urls.push(base + x[0]); if (x[1] > newest) newest = x[1]; }
     }
   }
@@ -736,9 +736,15 @@ try {
 // k) Chrome Releases (Google): Stable-Updates mit Einstufung und „exploit … exists in the wild“
 try {
   const st = S('chrome'); let n = 0, created = 0, ex = 0;
+  if (st.v !== 2) { st.v = 2; delete st.since; } // einmalig ganzes Jahr nachladen
   const since = st.since ?? yearAgo.toISOString(); let newest = since;
-  const j = await getJson('https://chromereleases.googleblog.com/feeds/posts/default?alt=json&max-results=150', 2);
-  for (const e of j.feed?.entry ?? []) {
+  const entries = [];
+  for (let start = 1; start < 3000; start += 150) {
+    const j = await getJson(`https://chromereleases.googleblog.com/feeds/posts/default/-/Desktop%20Update?alt=json&max-results=150&start-index=${start}`, 2);
+    const arr = j.feed?.entry ?? []; entries.push(...arr);
+    if (arr.length < 150 || arr.some(e => (e.published?.$t ?? '') <= since)) break;
+  }
+  for (const e of entries) {
     const title = e.title?.$t ?? '', pub = e.published?.$t ?? '';
     if (!/stable channel update for desktop/i.test(title) || pub <= since) continue;
     if (pub > newest) newest = pub;
