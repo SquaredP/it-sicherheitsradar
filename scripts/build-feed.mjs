@@ -640,8 +640,8 @@ try {
   const st = S('ubuntu'); let n = 0;
   const since = st.since ?? yearAgo.toISOString();
   let newest = since;
-  for (let off = 0; off < 3000 && timeLeft(); off += 100) {
-    const j = await getJson(`https://ubuntu.com/security/notices.json?limit=100&offset=${off}&order=newest`, 2);
+  for (let off = 0; off < 3000 && timeLeft(); off += 20) {
+    const j = await getJson(`https://ubuntu.com/security/notices.json?limit=20&offset=${off}`, 2);
     const arr = j.notices ?? [];
     if (!arr.length) break;
     let older = false;
