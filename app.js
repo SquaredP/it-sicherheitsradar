@@ -449,8 +449,8 @@ function srcGroups() {
 }
 function sourcesBox() {
   const row = ([k, n, u, l, fixed]) => `<label class="row src"><span>${ext(esc(n), u)}<small>${esc(l)}</small></span>${fixed ? '<small class="fixed">immer an</small>' : `<input type="checkbox" data-src="${k}" ${SRC_OFF.has(k) ? '' : 'checked'} aria-label="${esc(n)} verwenden">`}</label>`;
-  return `<section class="box"><h2>Datenquellen</h2><p>Schalte Quellen ab, denen du nicht folgen willst. Meldungen, Einstufungen und Verweise daraus verschwinden dann – nur auf diesem Gerät.${SRC_OFF.size ? ` <b>${SRC_OFF.size} abgeschaltet.</b> <button class="linkbtn" data-act="srcAll">Alle wieder an</button>` : ''}</p></section>
-    <div class="chips">${[['thema', 'Nach Thema'], ['lizenz', 'Nach Lizenz'], ['az', 'A bis Z']].map(([v, l]) => `<button class="chip" data-act="srcSort" data-v="${v}" aria-pressed="${state.srcSort === v}">${l}</button>`).join('')}</div>
+  return `<section class="box"><h2>Datenquellen</h2><p>Schalte Quellen ab, denen du nicht folgen willst. Meldungen, Einstufungen und Verweise daraus verschwinden dann – nur auf diesem Gerät.${SRC_OFF.size ? ` <b>${SRC_OFF.size} abgeschaltet.</b> <button class="linkbtn" data-act="srcAll">Alle wieder an</button>` : ''}</p>
+    <div class="chips" style="margin-top:12px;padding-bottom:0">${[['thema', 'Nach Thema'], ['lizenz', 'Nach Lizenz'], ['az', 'A bis Z']].map(([v, l]) => `<button class="chip" data-act="srcSort" data-v="${v}" aria-pressed="${state.srcSort === v}">${l}</button>`).join('')}</div></section>
     ${srcGroups().map(([g, list]) => `<details class="grp" data-grp="src-${g}"${state.grpOpen.has('src-' + g) ? ' open' : ''}><summary><h3>${g}</h3><span class="cnt0">${list.filter(x => !x[4] && SRC_OFF.has(x[0])).length ? `${list.filter(x => !x[4] && SRC_OFF.has(x[0])).length} aus` : list.length}</span></summary>${list.map(row).join('')}</details>`).join('')}
     <p class="note">CVE® ist eine Marke der MITRE Corporation. Keine Billigung durch CISA, DHS, NVD oder die genannten Stellen. Datenlecks: Have I Been Pwned (CC BY 4.0). Ausgenutzte Lücken zusätzlich nach VulnCheck KEV.</p>`;
 }
