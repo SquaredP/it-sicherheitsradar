@@ -77,8 +77,9 @@ for (const v of kev.vulnerabilities) {
 // ---- 2) Neue kritische CVEs --------------------------------------------------
 // Aufbewahrung: alle Quellen 365 Tage, Älteres fällt weg
 const keepFrom = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
-for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) items.set(i.id, i);
+for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android', 'chrome'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) items.set(i.id, i);
 // Grundstufe ohne Aufwertungen (EPSS, Angriffscode, Herstellerangaben)
+const EX_WHY = ['msrc', 'apple', 'chrome', 'paloalto', 'fortinet', 'euvd'];
 const baseLevel = it => it.base ?? (it.cvss >= 9 ? 2 : 3);
 
 let since = old.meta.cveSince ?? new Date(now - FIRST_RUN_DAYS * DAY).toISOString();
@@ -394,12 +395,14 @@ try {
   stat.redhat = `${n} geprüft${st.backfilled ? '' : ', Nachlauf läuft'}`;
 } catch (e) { stat.redhat = 'Fehler: ' + e.message; }
 
-// c) Hersteller-CSAF (Siemens): nur Kennung, Einstufung, Link. Cisco blockiert Abrufe von GitHub (403).
-async function csafSource(name, metaUrl, label) {
+// c) CSAF: Siemens, CISA ICS, NCSC-NL – nur Kennung, Einstufung, Link
+async function csafSource(name, metaUrl, opt = {}) {
   const st = S(name); let n = 0;
   const since = st.since ?? yearAgo.toISOString();
   let newest = since;
-  const meta = await getJson(metaUrl, 2);
+  let meta;
+  try { meta = metaUrl.endsWith('/') ? { distributions: [{ directory_url: metaUrl }] } : await getJson(metaUrl, 2); }
+  catch (e) { if (!opt.dir) throw e; meta = { distributions: [{ directory_url: opt.dir }] }; }
   const urls = [];
   for (const dist of meta.distributions ?? []) {
     for (const f of dist.rolie?.feeds ?? []) {
@@ -425,10 +428,13 @@ async function csafSource(name, metaUrl, label) {
         const d = await getJson(e[1], 2), doc = d.document ?? {};
         const id = String(doc.tracking?.id ?? '').slice(0, 60);
         const refs = doc.references ?? [];
-        const u = (refs.find(r => r.category === 'self' && /\.html?$|\/content\/|\/productcert\/html\//.test(r.url ?? '')) ?? refs.find(r => r.category === 'self' && !/\.json$/.test(r.url ?? '')) ?? {}).url;
-        const sev = sevDe(doc.aggregate_severity?.text ?? '');
+        const u = (opt.pick && refs.find(r => opt.pick.test(r.url ?? ''))) ?.url ?? (refs.find(r => r.category === 'self' && /\.html?$|\/content\/|\/productcert\/html\//.test(r.url ?? '')) ?? refs.find(r => r.category === 'self' && !/\.json$/.test(r.url ?? '')) ?? {}).url ?? opt.link?.(id);
+        const rank = { critical: 4, high: 3, medium: 2, moderate: 2, low: 1 };
+        let top = String(doc.aggregate_severity?.text ?? '').toLowerCase();
+        if (!rank[top]) for (const v of d.vulnerabilities ?? []) for (const sc of v.scores ?? []) { const b = String(sc.cvss_v3?.baseSeverity ?? sc.cvss_v4?.baseSeverity ?? '').toLowerCase(); if ((rank[b] ?? 0) > (rank[top] ?? 0)) top = b; }
+        const sev = sevDe(top);
         const date = String(doc.tracking?.current_release_date ?? '').slice(0, 10);
-        for (const v of d.vulnerabilities ?? []) if (v.cve && /^https:\/\//.test(u ?? '')) addRef(v.cve, { s: name, id, u, sev, d: date });
+        for (const v of d.vulnerabilities ?? []) if (v.cve && /^https:\/\//.test(u ?? '')) addRef(v.cve, { s: name, id, u, sev, d: date, ...(opt.title ? { t: clean(doc.title, 140) } : {}) });
         n++; if (e[0] > newest) newest = e[0];
       } catch { /* einzelnes Dokument überspringen */ }
     }
@@ -437,8 +443,14 @@ async function csafSource(name, metaUrl, label) {
   st.since = newest;
   return `${n} Dokumente${urls.length > n ? `, ${urls.length - n} offen` : ''}`;
 }
-for (const [name, url] of [['siemens', 'https://cert-portal.siemens.com/productcert/csaf/provider-metadata.json']]) {
-  try { stat[name] = timeLeft() ? await csafSource(name, url) : 'übersprungen (Zeit)'; } catch (e) { stat[name] = 'Fehler: ' + e.message; }
+for (const [name, url, opt] of [
+  ['siemens', 'https://cert-portal.siemens.com/productcert/csaf/provider-metadata.json'],
+  // CISA ICS-Advisories (Industrie, Gebäudetechnik, Medizingeräte) – Werk der US-Regierung, gemeinfrei
+  ['icsa', 'https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/OT/white/', { pick: /cisa\.gov\/news-events\/ics-(medical-)?advisories/, title: true }],
+  // NCSC-NL (Niederlande): nur Kennung, Einstufung, Link
+  ['ncscnl', 'https://advisories.ncsc.nl/.well-known/csaf/provider-metadata.json', { dir: 'https://advisories.ncsc.nl/csaf/v2/', link: id => `https://advisories.ncsc.nl/advisory?id=${encodeURIComponent(id)}` }],
+]) {
+  try { stat[name] = timeLeft() ? await csafSource(name, url, opt) : 'übersprungen (Zeit)'; } catch (e) { stat[name] = 'Fehler: ' + e.message; }
 }
 
 // d) Microsoft Security Update Guide (CVRF-API): Einstufung, „wird angegriffen“, KB-Nummer
@@ -681,6 +693,138 @@ try {
   } else stat.debian = 'heute schon geladen';
 } catch (e) { stat.debian = 'Fehler: ' + e.message; }
 
+// ---- Herstellerhinweise mit Angaben zu bestätigten Angriffen (nur Fakten + Link) ----
+const forceCves = new Set(); // ausgenutzte Lücken, die wir noch nicht kennen
+const strip = h => String(h ?? '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ');
+const rssItems = xml => [...String(xml).matchAll(/<(item|entry)[\s>][\s\S]*?<\/\1>/g)].map(m => {
+  const x = m[0], tag = t => strip((x.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)<\\/${t}>`)) ?? [])[1]?.replace(/<!\[CDATA\[|\]\]>/g, '') ?? '').trim();
+  return { title: tag('title'), link: tag('link') || (x.match(/<link[^>]*href="([^"]+)"/) ?? [])[1] || '', desc: tag('description') || tag('summary') || tag('content'), raw: x, date: tag('pubDate') || tag('published') || tag('updated') };
+});
+const isoOf = t => { const d = new Date(t); return isNaN(d) ? '' : d.toISOString().slice(0, 10); };
+
+// j) Apple-Sicherheitsupdates: Liste der Updates + je Update die CVEs und „may have been exploited“
+try {
+  const st = S('apple'); st.seen ??= {}; let n = 0, ex = 0;
+  const UA = { headers: { 'User-Agent': 'Mozilla/5.0 (IT-Sicherheitsradar; +https://github.com/SquaredP/it-sicherheitsradar)', 'Accept-Language': 'en-US' } };
+  const html = await getText('https://support.apple.com/en-us/100100', UA);
+  const rows = [...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(m => m[1]);
+  for (const r of rows) {
+    if (!timeLeft()) break;
+    const a = r.match(/<a href="((?:https:\/\/support\.apple\.com)?\/[^"]*?\/(\d{5,7}))"[^>]*>([\s\S]*?)<\/a>/);
+    const tds = [...r.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => strip(m[1]).trim());
+    if (!a || tds.length < 3) continue;
+    const d = isoOf(tds[2] + ' UTC'); if (!d || d < yearAgo.toISOString().slice(0, 10)) continue;
+    const id = a[2]; if (st.seen[id]) continue;
+    const name = strip(a[3]).trim().slice(0, 80), u = `https://support.apple.com/en-us/${id}`;
+    const page = await getText(u, UA);
+    // Abschnitte je Lücke: Text bis zur nächsten CVE-Nummer
+    const txt = strip(page);
+    const parts = txt.split(/(?=CVE-\d{4}-\d{4,})/);
+    for (let i = 0; i < parts.length; i++) {
+      const cve = parts[i].match(/^CVE-\d{4}-\d{4,}/)?.[0]; if (!cve) continue;
+      const ctx = (parts[i - 1] ?? '').slice(-900) + parts[i].slice(0, 200);
+      const exp = /may have been exploited|exploited in an extremely sophisticated attack/i.test(ctx);
+      addRef(cve, { s: 'apple', id: name, u, ex: exp || undefined, d });
+      if (exp) { ex++; forceCves.add(cve); }
+    }
+    st.seen[id] = d; n++;
+  }
+  for (const [k, d] of Object.entries(st.seen)) if (d < yearAgo.toISOString().slice(0, 10)) delete st.seen[k];
+  stat.apple = `${n} Updates, ${ex} ausgenutzte Lücken`;
+} catch (e) { stat.apple = 'Fehler: ' + e.message; }
+
+// k) Chrome Releases (Google): Stable-Updates mit Einstufung und „exploit … exists in the wild“
+try {
+  const st = S('chrome'); let n = 0, created = 0, ex = 0;
+  const since = st.since ?? yearAgo.toISOString(); let newest = since;
+  const j = await getJson('https://chromereleases.googleblog.com/feeds/posts/default?alt=json&max-results=150', 2);
+  for (const e of j.feed?.entry ?? []) {
+    const title = e.title?.$t ?? '', pub = e.published?.$t ?? '';
+    if (!/stable channel update for desktop/i.test(title) || pub <= since) continue;
+    if (pub > newest) newest = pub;
+    const html = e.content?.$t ?? '', txt = strip(html), d = pub.slice(0, 10);
+    const u = (e.link ?? []).find(l => l.rel === 'alternate')?.href ?? 'https://chromereleases.googleblog.com/';
+    const ver = txt.match(/\b(\d{3}\.0\.\d{4}\.\d+)/)?.[1] ?? '';
+    const inWild = new Set(txt.match(/exploit for (CVE-\d{4}-\d+)[^.]{0,40}exists in the wild/gi)?.map(x => x.match(/CVE-\d{4}-\d+/)[0]) ?? []);
+    for (const m of txt.matchAll(/\b(Critical|High|Medium|Low)\s+(CVE-\d{4}-\d+):\s*([^.\[]{3,120})/g)) {
+      const [, sv, cve, what] = m, imp = sv.toLowerCase(), exp = inWild.has(cve);
+      addRef(cve, { s: 'chrome', id: ver ? `Chrome ${ver}` : 'Chrome', u, sev: sevDe(imp), ex: exp || undefined, d }); n++;
+      if (exp) { ex++; forceCves.add(cve); }
+      if ((imp === 'critical' || imp === 'high') && !items.has(cve)) {
+        const it = { id: cve, src: 'chrome', level: imp === 'critical' ? 2 : 3, base: imp === 'critical' ? 2 : 3, cvss: null, date: d,
+          vendor: 'Google', product: 'Chrome', title: `Chrome: ${clean(what, 160)}`, desc: '', exploited: false, ransomware: false, due: null, cwes: [],
+          links: [u], aff: ['Chrome'], ver: ver ? [['Chrome', '', '<', ver]] : [] };
+        it.products = matchItem(it); if (it.products.length) { put(it); created++; }
+      }
+    }
+  }
+  st.since = newest;
+  stat.chrome = `${n} Lücken, ${created} neu, ${ex} ausgenutzt`;
+} catch (e) { stat.chrome = 'Fehler: ' + e.message; }
+
+// l) Palo Alto Networks (RSS): Einstufung und „Exploit Maturity: ATTACKED“
+try {
+  let n = 0;
+  for (const it of rssItems(await getText('https://security.paloaltonetworks.com/rss.xml'))) {
+    const d = isoOf(it.date); if (d && d < yearAgo.toISOString().slice(0, 10)) continue;
+    const cves = [...new Set(`${it.title} ${it.desc}`.match(/CVE-\d{4}-\d+/g) ?? [])];
+    const sev = sevDe((`${it.title} ${it.desc}`.match(/Severity:\s*(\w+)/i) ?? [])[1] ?? '');
+    const exp = /Exploit Maturity\s*:?\s*ATTACKED/i.test(it.desc);
+    for (const cve of cves) { addRef(cve, { s: 'paloalto', id: cve, u: it.link || `https://security.paloaltonetworks.com/${cve}`, sev, ex: exp || undefined, d: d || now.toISOString().slice(0, 10) }); n++; if (exp) forceCves.add(cve); }
+  }
+  stat.paloalto = `${n} Verweise`;
+} catch (e) { stat.paloalto = 'Fehler: ' + e.message; }
+
+// m) Fortinet PSIRT (RSS + Advisory-Seite): CVE, Einstufung, „exploited in the wild“
+try {
+  const st = S('fortinet'); st.seen ??= {}; let n = 0;
+  for (const it of rssItems(await getText('https://www.fortiguard.com/rss/ir.xml'))) {
+    const id = (it.link.match(/FG-IR-\d{2}-\d+/) ?? [])[0]; if (!id || st.seen[id] || !timeLeft()) continue;
+    const d = isoOf(it.date) || now.toISOString().slice(0, 10); if (d < yearAgo.toISOString().slice(0, 10)) continue;
+    let txt = `${it.title} ${it.desc}`;
+    try { txt += ' ' + strip(await getText(`https://www.fortiguard.com/psirt/${id}`)); } catch { /* nur RSS */ }
+    const sev = sevDe((txt.match(/Severity\s*:?\s*(Critical|High|Medium|Low)/i) ?? [])[1] ?? '');
+    const exp = /exploited in the wild|observed this to be exploited|has observed an instance of this vulnerability being exploited/i.test(txt);
+    for (const cve of new Set(txt.match(/CVE-\d{4}-\d+/g) ?? [])) { addRef(cve, { s: 'fortinet', id, u: `https://www.fortiguard.com/psirt/${id}`, sev, ex: exp || undefined, d }); if (exp) forceCves.add(cve); }
+    st.seen[id] = d; n++;
+  }
+  for (const [k, d] of Object.entries(st.seen)) if (d < yearAgo.toISOString().slice(0, 10)) delete st.seen[k];
+  stat.fortinet = `${n} neue Advisories`;
+} catch (e) { stat.fortinet = 'Fehler: ' + e.message; }
+
+// n) Ivanti (Security-Advisory-Blog, RSS): Verweise auf die Advisories je CVE
+try {
+  let n = 0;
+  for (const it of rssItems(await getText('https://www.ivanti.com/blog/topics/security-advisory/rss'))) {
+    const d = isoOf(it.date); if (d && d < yearAgo.toISOString().slice(0, 10)) continue;
+    const body = it.raw.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    for (const m of body.matchAll(/href="(https:\/\/forums\.ivanti\.com\/[^"]+)"/g)) for (const cve of new Set(m[1].match(/CVE-\d{4}-\d+/gi) ?? [])) { addRef(cve.toUpperCase(), { s: 'ivanti', id: cve.toUpperCase(), u: m[1], d: d || now.toISOString().slice(0, 10) }); n++; }
+    for (const cve of new Set(strip(body).match(/CVE-\d{4}-\d+/g) ?? [])) if (!(R.cves[cve] ?? []).some(r => r.s === 'ivanti')) { addRef(cve, { s: 'ivanti', id: cve, u: it.link, d: d || now.toISOString().slice(0, 10) }); n++; }
+  }
+  stat.ivanti = `${n} Verweise`;
+} catch (e) { stat.ivanti = 'Fehler: ' + e.message; }
+
+// o) Cisco (RSS): Test, ob Abrufe von GitHub inzwischen erlaubt sind (früher 403)
+try {
+  let n = 0;
+  for (const it of rssItems(await getText('https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml'))) {
+    const d = isoOf(it.date); if (d && d < yearAgo.toISOString().slice(0, 10)) continue;
+    const sev = sevDe((it.desc.match(/Security Impact Rating:\s*(\w+)/i) ?? [])[1] ?? '');
+    for (const cve of new Set(`${it.title} ${it.desc}`.match(/CVE-\d{4}-\d+/g) ?? [])) { addRef(cve, { s: 'cisco', id: (it.link.match(/cisco-sa-[\w-]+/) ?? [it.title.slice(0, 60)])[0], u: it.link, sev, d: d || now.toISOString().slice(0, 10) }); n++; }
+  }
+  stat.cisco = `${n} Verweise`;
+} catch (e) { stat.cisco = 'Fehler: ' + e.message; }
+
+// Ausgenutzte, noch unbekannte Lücken aus der CVE-Liste holen
+{
+  let created = 0;
+  for (const cve of [...forceCves].filter(c => !items.has(c)).slice(0, 200)) {
+    const [, y, num] = cve.split('-');
+    try { const it = fromCve(await getJson(`https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/${y}/${Math.floor(+num / 1000)}xxx/${cve}.json`, 2), true); if (it && it.date >= yearAgo.toISOString().slice(0, 10)) { put(it); created++; } } catch { /* noch nicht veröffentlicht */ }
+  }
+  if (created) stat.ausgenutzt = `${created} neu aufgenommen`;
+}
+
 // Aufräumen (365 Tage) und an Meldungen hängen
 {
   const keep = yearAgo.toISOString().slice(0, 10);
@@ -692,14 +836,14 @@ try {
   }
   for (const it of items.values()) {
     const refs = R.cves[it.id];
-    if (!refs) { delete it.refs; if (it.why === 'msrc' || it.why === 'euvd') { it.level = baseLevel(it); it.exploited = false; delete it.why; } continue; }
+    if (!refs) { delete it.refs; if (EX_WHY.includes(it.why)) { it.level = baseLevel(it); it.exploited = false; delete it.why; } continue; }
     it.refs = refs;
     const ms = refs.find(r => r.s === 'msrc');
     if (ms?.pn?.length) it.aff = [...new Set([...(it.aff ?? []), ...ms.pn])].slice(0, 25);
-    if (ms?.ex && it.level !== 1) { it.level = 1; it.exploited = true; it.why = 'msrc'; }
-    const eu = refs.find(r => r.s === 'euvd');
-    if (eu?.ex && it.level !== 1) { it.level = 1; it.exploited = true; it.why = 'euvd'; }
-    if (it.why === 'euvd' && !eu) { it.level = baseLevel(it); it.exploited = false; delete it.why; }
+    // Bestätigte Angriffe laut Hersteller oder ENISA -> „Sofort handeln“
+    const exr = ['msrc', 'apple', 'chrome', 'paloalto', 'fortinet', 'euvd'].map(k => refs.find(r => r.s === k && r.ex)).find(Boolean);
+    if (exr && it.level !== 1) { it.level = 1; it.exploited = true; it.why = exr.s; }
+    if (EX_WHY.includes(it.why) && !exr) { it.level = baseLevel(it); it.exploited = false; delete it.why; }
   }
   await writeData('refs.json', R);
   console.log('Quellen:', Object.entries(stat).map(([k, v]) => `${k}: ${v}`).join(' · '));
@@ -810,7 +954,7 @@ const feed = {
     generated: now.toISOString(), cveSince: newest, backfilled: [...backfilled], backfillVersion: 2,
     epssDay: epssOk && epssFail === 0 ? epssDay : (fullEpss ? old.meta.epssDay ?? null : epssDay),
     kevVersion: kev.catalogVersion, kevReleased: kev.dateReleased,
-    counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length, wid: list.filter(i => i.wid).length, dev: list.filter(i => i.src === 'ghsa').length, xp: list.filter(i => i.xs).length, moz: list.filter(i => i.src === 'moz').length, android: list.filter(i => i.src === 'android').length },
+    counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length, wid: list.filter(i => i.wid).length, dev: list.filter(i => i.src === 'ghsa').length, xp: list.filter(i => i.xs).length, moz: list.filter(i => i.src === 'moz').length, chrome: list.filter(i => i.src === 'chrome').length, android: list.filter(i => i.src === 'android').length },
   },
   items: list,
 };

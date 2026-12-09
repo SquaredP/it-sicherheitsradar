@@ -472,6 +472,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '1.7', d: '2026-12-09', n: ['Neue Quellen: Apple, Google Chrome, Palo Alto Networks, Fortinet, Ivanti, CISA ICS-Advisories (Industrie, Medizingeräte) und NCSC-NL', 'Bestätigt Apple, Google, Palo Alto Networks oder Fortinet einen Angriff, steht die Lücke sofort unter „Sofort handeln“ – oft bevor sie im CISA-Katalog steht', 'Chrome-Lücken werden jetzt auch ohne CVSS-Wert gemeldet'] },
   { v: '1.6', d: '2026-12-09', n: ['Trends: Patchdays (Microsoft, SAP, Adobe am 2. Dienstag; Oracle vierteljährlich) als Linien im Diagramm', 'Trends: „Wie schnell werden Lücken angegriffen?“ – Zeit von der Veröffentlichung bis zum ersten bestätigten Angriff'] },
   { v: '1.5', d: '2026-12-09', n: ['Neuer Bereich „Trends“: Lücken je Tag, Woche oder Monat – stufenlos zoombar von einem Tag bis 12 Monate, quer gehalten größer', 'Kennzahlen mit Vergleich zum Vorzeitraum, Hersteller, Art der Lücken, Wochentage und deine Produkte', 'Neue Quellen: Mozilla (Firefox, Thunderbird), Android-Sicherheitsbulletins, EU-Schwachstellendatenbank (ENISA), Ubuntu und Debian', '„Angriffscode öffentlich“ jetzt auch aus Metasploit, Nuclei und der CISA-Bewertung – erscheint damit auch bei neuen Lücken', 'Filter „Stufe → Angriffscode“ unter „Lücken“', 'Lücken, die laut CISA oder ENISA ausgenutzt werden, stehen unter „Sofort handeln“'] },
   { v: '1.4', d: '2026-12-09', n: ['„Meins“: Kategorien lassen sich auf- und zuklappen, die Zahl zeigt deine Auswahl', 'Version nur noch bei Bedarf: kleiner Knopf „Version“ neben dem Produkt', '„Auswahl zurücksetzen“ entfernt auch Konten und Versionen; „Deine Daten“ zählt Datenlecks mit'] },
@@ -530,6 +531,8 @@ function viewInfo() {
         <li>${ext('Mozilla Security Advisories', 'https://www.mozilla.org/security/advisories/')}: Lücken in Firefox und Thunderbird mit Einstufung und behobener Version (${ext('MPL 2.0', 'https://www.mozilla.org/MPL/2.0/')}).</li>
         <li>${ext('Android-Sicherheitsbulletins', 'https://source.android.com/docs/security/bulletin')} über ${ext('OSV', 'https://osv.dev/')}: Einstufung und betroffene Android-Versionen (CC BY 4.0, © Google).</li>
         <li>${ext('EU-Schwachstellendatenbank EUVD', 'https://euvd.enisa.europa.eu/')} der ENISA: Kennzeichen „wird ausgenutzt“ und Link; nur Fakten.</li>
+        <li>${ext('Apple-Sicherheitsupdates', 'https://support.apple.com/en-us/100100')}, ${ext('Chrome Releases', 'https://chromereleases.googleblog.com/')}, ${ext('Palo Alto Networks', 'https://security.paloaltonetworks.com/')}, ${ext('Fortinet PSIRT', 'https://www.fortiguard.com/psirt')}, ${ext('Ivanti', 'https://www.ivanti.com/blog/topics/security-advisory')} und ${ext('Cisco', 'https://sec.cloudapps.cisco.com/security/center/publicationListing.x')}: Einstufung, behobene Version, Hinweis „wird angegriffen“ und Link; nur Fakten.</li>
+        <li>${ext('CISA ICS-Advisories', 'https://github.com/cisagov/CSAF')}: Industriesteuerungen, Gebäudetechnik und Medizingeräte (Werk der US-Regierung, gemeinfrei). ${ext('NCSC-NL', 'https://advisories.ncsc.nl/')}: Kennung, Einstufung und Link.</li>
         <li>${ext('Ubuntu Security Notices', 'https://ubuntu.com/security/notices')} und ${ext('Debian Security Tracker', 'https://security-tracker.debian.org/')}: Kennung, Paket, behobene Version und Link; nur Fakten.</li>
         <li>${ext('BSI / CERT-Bund', 'https://wid.cert-bund.de/')}: nur Verweise auf deutsche Sicherheitsmeldungen und deren Risikostufe. Die Texte selbst werden nicht übernommen.</li>
       </ul></section>
@@ -615,6 +618,13 @@ function refsBox(it) {
       case 'euvd': return `<li><b>EU-Schwachstellendatenbank (ENISA)</b>: ${esc(r.id)}${r.ex ? ' · <b>wird ausgenutzt</b>' : ''}<br>${lnk(r.u, 'Eintrag in der EUVD')}</li>`;
       case 'ubuntu': return `<li><b>Ubuntu</b>: ${esc(r.id)}${r.pk?.length ? ` · Pakete ${esc(r.pk.join(', '))}` : ''}<br>${lnk(r.u, 'Ubuntu Security Notice')}</li>`;
       case 'debian': return `<li><b>Debian</b>: ${esc(r.id)}${r.pk?.length ? ` · Paket ${esc(r.pk.join(', '))}` : ''}${r.fix?.length ? `<br>Behoben in: ${esc(r.fix.join(', '))}` : ''}<br>${lnk(r.u, 'Debian Security Tracker')}</li>`;
+      case 'apple': return `<li><b>Apple</b>: ${esc(r.id)}${r.ex ? ' · <b>laut Apple möglicherweise bereits ausgenutzt</b>' : ''}<br>${lnk(r.u, 'Sicherheitsinhalt bei Apple')}</li>`;
+      case 'chrome': return `<li><b>Google Chrome</b>: ${esc(r.id)}${sev}${r.ex ? ' · <b>Angriffe von Google bestätigt</b>' : ''}<br>${lnk(r.u, 'Chrome Releases')}</li>`;
+      case 'paloalto': return `<li><b>Palo Alto Networks</b>${sev}${r.ex ? ' · <b>wird angegriffen</b>' : ''}<br>${lnk(r.u, 'Security Advisory')}</li>`;
+      case 'fortinet': return `<li><b>Fortinet</b>: ${esc(r.id)}${sev}${r.ex ? ' · <b>wird angegriffen</b>' : ''}<br>${lnk(r.u, 'FortiGuard PSIRT')}</li>`;
+      case 'ivanti': return `<li><b>Ivanti</b><br>${lnk(r.u, 'Security Advisory')}</li>`;
+      case 'icsa': return `<li><b>CISA ICS-Advisory</b>: ${esc(r.t || r.id)}${sev}<br>${lnk(r.u, esc(r.id))}</li>`;
+      case 'ncscnl': return `<li><b>NCSC-NL</b> (Niederlande): ${esc(r.id)}${sev}<br>${lnk(r.u, 'Advisory lesen')}</li>`;
       case 'certat': return `<li><b>CERT.at</b> (Österreich): Warnung${r.d ? ' vom ' + new Date(r.d + 'T12:00:00').toLocaleDateString('de-DE') : ''}<br>${lnk(r.u, 'Warnung lesen')}</li>`;
       default: return '';
     }
@@ -725,7 +735,7 @@ function detailHtml(it) {
         ${it.cwes.length ? `<dt>Art</dt><dd>${esc(it.cwes.join(', '))}</dd>` : ''}
         ${it.due ? `<dt>Frist</dt><dd>${new Date(it.due + 'T12:00:00').toLocaleDateString('de-DE')} (Vorgabe für US-Behörden)</dd>` : ''}
         ${verList(it)}
-        <dt>Quelle</dt><dd>${{ kev: 'CISA KEV-Katalog', cve: 'CVE-Programm', ghsa: 'GitHub Advisory Database (CC BY 4.0)', moz: 'Mozilla Security Advisories (MPL 2.0)', android: 'Android-Sicherheitsbulletin (CC BY 4.0)' }[it.src] ?? ''}${{ msrc: ' · Angriffe von Microsoft bestätigt', euvd: ' · laut EU-Schwachstellendatenbank (ENISA) ausgenutzt', cisa: ' · laut CISA aktiv ausgenutzt' }[it.why] ?? ''}</dd>${it.wid ? `<dt>BSI</dt><dd>${esc(it.wid.id)}</dd>` : ''}</dl>
+        <dt>Quelle</dt><dd>${{ kev: 'CISA KEV-Katalog', cve: 'CVE-Programm', ghsa: 'GitHub Advisory Database (CC BY 4.0)', moz: 'Mozilla Security Advisories (MPL 2.0)', android: 'Android-Sicherheitsbulletin (CC BY 4.0)', chrome: 'Chrome Releases (Google)' }[it.src] ?? ''}${{ msrc: ' · Angriffe von Microsoft bestätigt', euvd: ' · laut EU-Schwachstellendatenbank (ENISA) ausgenutzt', cisa: ' · laut CISA aktiv ausgenutzt', apple: ' · Angriffe laut Apple möglich', chrome: ' · Angriffe von Google bestätigt', paloalto: ' · Angriffe von Palo Alto Networks bestätigt', fortinet: ' · Angriffe von Fortinet bestätigt' }[it.why] ?? ''}</dd>${it.wid ? `<dt>BSI</dt><dd>${esc(it.wid.id)}</dd>` : ''}</dl>
       <p class="orig" lang="en">${esc(it.title)}${it.title && it.desc ? ' – ' : ''}${esc(it.desc)}</p>
       <ul class="links">${links.map(linkLi).join('')}</ul></details>
     <p class="note">Erklärung automatisch vereinfacht. Maßgeblich sind die Angaben des Herstellers.</p>

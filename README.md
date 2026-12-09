@@ -44,6 +44,14 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | [Mozilla Security Advisories](https://github.com/mozilla/foundation-security-advisories) | MPL 2.0 | Firefox/Thunderbird: Einstufung, behobene Version, Titel |
 | [Android-Sicherheitsbulletins](https://source.android.com/docs/security/bulletin) über [OSV](https://osv.dev/) | CC BY 4.0 | Einstufung, Android-Versionen, Link |
 | [EUVD (ENISA)](https://euvd.enisa.europa.eu/) | keine Datenlizenz veröffentlicht | nur Kennung „wird ausgenutzt“ + Link |
+| [Apple-Sicherheitsupdates](https://support.apple.com/en-us/100100) | keine Lizenz veröffentlicht | nur CVE, Update-Name, „möglicherweise ausgenutzt“, Link |
+| [Chrome Releases](https://chromereleases.googleblog.com/) | keine Lizenz veröffentlicht | nur CVE, Einstufung, Version, „exploit in the wild“, Link |
+| [Palo Alto Networks](https://security.paloaltonetworks.com/) (RSS) | keine Lizenz veröffentlicht | nur CVE, Einstufung, „ATTACKED“, Link |
+| [Fortinet PSIRT](https://www.fortiguard.com/psirt) (RSS) | keine Lizenz veröffentlicht | nur CVE, Einstufung, „exploited“, Link |
+| [Ivanti](https://www.ivanti.com/blog/topics/security-advisory) (RSS) | keine Lizenz veröffentlicht | nur CVE + Link |
+| [Cisco](https://sec.cloudapps.cisco.com/security/center/publicationListing.x) (RSS) | keine Lizenz veröffentlicht | nur CVE, Einstufung, Link (Abruf war zeitweise gesperrt) |
+| [CISA ICS-Advisories](https://github.com/cisagov/CSAF) (CSAF) | gemeinfrei (US-Regierung) | Kennung, Titel, Einstufung, Link |
+| [NCSC-NL](https://advisories.ncsc.nl/) (CSAF) | Nutzungsbedingungen im Dokument | nur Kennung, Einstufung, Link |
 | [Ubuntu Security Notices](https://ubuntu.com/security/notices) | CC BY-SA 4.0 | nur Kennung, Paketname, Link |
 | [Debian Security Tracker](https://security-tracker.debian.org/) | keine Lizenz veröffentlicht | nur Kennung, Paket, behobene Version, Link |
 | [Microsoft Security Update Guide](https://msrc.microsoft.com/update-guide) | keine Lizenz veröffentlicht | nur Fakten + Link |
