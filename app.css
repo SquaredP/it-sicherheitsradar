@@ -319,3 +319,4 @@ details.box>summary{cursor:pointer;font-weight:600}
 #view>.trctl>.chips{padding:2px 0 6px}
 #view>.foot{margin-top:18px}
 .list>.card:last-child{margin-bottom:0}
+.card.na{border-left-color:var(--muted)}.na .badge{background:var(--line);color:var(--muted)}.card.s.na .ic{background:var(--line);color:var(--muted)}

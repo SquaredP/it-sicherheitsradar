@@ -77,7 +77,7 @@ for (const v of kev.vulnerabilities) {
 // ---- 2) Neue kritische CVEs --------------------------------------------------
 // Aufbewahrung: alle Quellen 365 Tage, Älteres fällt weg
 const keepFrom = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
-for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android', 'chrome', 'avm'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) items.set(i.id, i);
+for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android', 'chrome', 'avm', 'aws', 'gcp'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) items.set(i.id, i);
 // Grundstufe ohne Aufwertungen (EPSS, Angriffscode, Herstellerangaben)
 const EX_WHY = ['msrc', 'apple', 'chrome', 'paloalto', 'fortinet', 'adobe', 'vulncheck', 'euvd'];
 const baseLevel = it => it.base ?? (it.cvss >= 9 ? 2 : 3);
@@ -99,7 +99,7 @@ try {
     for (let e; (e = queue.pop());) {
       try {
         const rec = await getJson(e[1], 2), known = items.get(e[0]);
-        if (known) { known.ssvc = ssvcOf(rec); continue; }
+        if (known) { known.ssvc = ssvcOf(rec); known.na = naOf(rec); continue; }
         const it = fromCve(rec); if (it) put(it);
       } catch { failed++; }
     }
@@ -178,6 +178,7 @@ for (const p of catalog.products.filter(p => p.allSev && p.nvdKeyword && !backfi
 }
 
 function fromCve(rec, exploited = false) {
+  const _na = naOf(rec);
   if (rec?.cveMetadata?.state !== 'PUBLISHED') return null;
   const cna = rec.containers?.cna ?? {}, adp = rec.containers?.adp ?? [];
   let cvss = 0;
@@ -202,10 +203,12 @@ function fromCve(rec, exploited = false) {
     vendor, product, title: clean(cna.title, 200), desc: desc.slice(0, 450),
     exploited: false, ransomware: false, due: null, cwes,
     links: (cna.references ?? []).map(r => r.url).filter(u => /^https:\/\//.test(u)).slice(0, 4),
-    aff: affAll, ver, products, ssvc: ssvcOf(rec),
+    aff: affAll, ver, products, ssvc: ssvcOf(rec), na: _na, naChk: 1,
   };
 }
 // CISA-Bewertung (Vulnrichment, CC0) im CVE-Datensatz: Ausnutzung none | poc | active
+// Vom Anbieter bereits behoben, Kunden müssen nichts tun (CVE-Tag „exclusively-hosted-service“)
+function naOf(rec) { return [rec?.containers?.cna, ...(rec?.containers?.adp ?? [])].some(c => (c?.tags ?? []).includes('exclusively-hosted-service')) || undefined; }
 function ssvcOf(rec) {
   for (const a of rec?.containers?.adp ?? []) for (const m of a.metrics ?? []) {
     if (m.other?.type !== 'ssvc') continue;
@@ -232,7 +235,7 @@ function verOf(cna) {
 // ---- Ältere Meldungen ohne vollständige Produktliste einmalig nachladen
 {
   const cveUrl = id => { const [, y, n] = id.split('-'); return `https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/${y}/${Math.floor(+n / 1000)}xxx/${id}.json`; };
-  for (const it of items.values()) if (it.src === 'kev') { const o = oldById.get(it.id); if (o?.ver) { it.ver = o.ver; it.aff = o.aff; } if (o?.ssvc) it.ssvc = o.ssvc; if (o?.pub) it.pub = o.pub; }
+  for (const it of items.values()) if (it.src === 'kev') { const o = oldById.get(it.id); if (o?.ver) { it.ver = o.ver; it.aff = o.aff; } if (o?.ssvc) it.ssvc = o.ssvc; if (o?.pub) it.pub = o.pub; if (o?.naChk) { it.naChk = 1; it.na = o.na; } }
   const queue = [...items.values()].filter(i => (i.src === 'cve' && (!i.aff || !i.ver)) || (i.src === 'kev' && !i.ver));
   let done = 0;
   const worker = async () => {
@@ -249,11 +252,11 @@ function verOf(cna) {
   await Promise.all(Array.from({ length: 12 }, worker));
   if (done) console.log(`Produktlisten nachgeladen: ${done}`);
   // CISA-Bewertung für ältere Meldungen einmalig nachladen (max. 2500 je Lauf)
-  const sq = [...items.values()].filter(i => ((i.src === 'cve' || i.src === 'kev') && !i.ssvc) || (i.src === 'kev' && !i.pub)).slice(0, 2500);
+  const sq = [...items.values()].filter(i => ((i.src === 'cve' || i.src === 'kev') && (!i.ssvc || !i.naChk)) || (i.src === 'kev' && !i.pub)).slice(0, 2500);
   let sd = 0; const t0 = Date.now();
-  const sw = async () => { for (let it; (it = sq.pop()) && Date.now() - t0 < 4 * 60000;) { try { const rec = await getJson(cveUrl(it.id), 2); it.ssvc = ssvcOf(rec); if (it.src === 'kev') it.pub = String(rec.cveMetadata?.datePublished ?? '').slice(0, 10) || '-'; sd++; } catch { /* nächster Lauf */ } } };
+  const sw = async () => { for (let it; (it = sq.pop()) && Date.now() - t0 < 4 * 60000;) { try { const rec = await getJson(cveUrl(it.id), 2); it.ssvc = ssvcOf(rec); it.na = naOf(rec); it.naChk = 1; if (it.src === 'kev') it.pub = String(rec.cveMetadata?.datePublished ?? '').slice(0, 10) || '-'; sd++; } catch { /* nächster Lauf */ } } };
   await Promise.all(Array.from({ length: 16 }, sw));
-  if (sd) console.log(`CISA-Bewertung nachgeladen: ${sd}, offen ${[...items.values()].filter(i => (i.src === 'cve' || i.src === 'kev') && !i.ssvc).length}`);
+  if (sd) console.log(`CISA-Bewertung nachgeladen: ${sd}, offen ${[...items.values()].filter(i => (i.src === 'cve' || i.src === 'kev') && (!i.ssvc || !i.naChk)).length}`);
 }
 
 // ---- Zuordnung bei jedem Lauf neu berechnen (Katalog kann sich geändert haben)
@@ -1001,6 +1004,62 @@ try {
   stat.betrug = `${vz} Phishing-Radar, ${wl} Watchlist Internet, gesamt ${out.length}`;
 } catch (e) { stat.betrug = 'Fehler: ' + e.message; }
 
+// ---- Cloud-Anbieter: AWS Security Bulletins, Amazon Linux (ALAS), Google Cloud Security Bulletins
+const cloudItem = (id, src, vendor, product, title, d, level, u, na, cves) => {
+  const it = { id, src, level, base: level, cvss: null, date: d, vendor, product, title: clean(title, 200), desc: '', exploited: false, ransomware: false, due: null, cwes: [], links: [u], aff: [product], ver: [], na: na || undefined, naChk: 1, cves };
+  it.products = matchItem(it); return it;
+};
+try {
+  let n = 0, created = 0;
+  for (const it of rssItems(await getText('https://aws.amazon.com/security/security-bulletins/rss/feed/', UAH))) {
+    const d = isoOf(it.date); if (!d || d < ago) continue;
+    const text = `${it.title} ${it.desc}`, cves = [...new Set(text.match(/CVE-\d{4}-\d+/g) ?? [])];
+    const na = /no (customer )?action (is )?(required|needed)|no action is required/i.test(text);
+    const u = it.link || 'https://aws.amazon.com/security/security-bulletins/';
+    for (const cve of cves) addRef(cve, { s: 'aws', id: it.title.slice(0, 90), u, na: na || undefined, d });
+    n++;
+    // Bulletins ohne bekannte Meldung werden eigene Einträge (Stufe „Im Blick“, Cloud)
+    if (!cves.some(c => items.has(c))) {
+      const id = cves[0] ?? 'AWS-' + (it.link.match(/\/([^/]+)\/?$/) ?? [, d])[1].toUpperCase().slice(0, 40);
+      if (!items.has(id)) { put(cloudItem(id, 'aws', 'AWS', 'AWS', it.title, d, 3, u, na, cves)); created++; }
+    }
+  }
+  stat.aws = `${n} Bulletins, ${created} neu`;
+} catch (e) { stat.aws = 'Fehler: ' + e.message; }
+try {
+  let n = 0;
+  for (const it of rssItems(await getText('https://alas.aws.amazon.com/AL2023/alas.rss', UAH))) {
+    const d = isoOf(it.date); if (!d || d < ago) continue;
+    const id = (it.title.match(/ALAS2023-\d{4}-\d+/) ?? [])[0]; if (!id) continue;
+    const pk = (it.title.match(/\):\s*(\S+)/) ?? [])[1];
+    for (const cve of new Set(it.desc.match(/CVE-\d{4}-\d+/g) ?? [])) { addRef(cve, { s: 'alas', id, u: it.link || `https://alas.aws.amazon.com/AL2023/${id}.html`, pk: pk ? [pk] : [], sev: sevDe((it.title.match(/\((\w+)\)/) ?? [])[1] ?? ''), d }); n++; }
+  }
+  stat.alas = `${n} Verweise`;
+} catch (e) { stat.alas = 'Fehler: ' + e.message; }
+try {
+  let n = 0, created = 0;
+  const xml = await getText('https://docs.cloud.google.com/feeds/google-cloud-security-bulletins.xml', UAH);
+  for (const m of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
+    const e = m[1], id = strip((e.match(/<title>([\s\S]*?)<\/title>/) ?? [])[1] ?? '').trim();
+    if (!/^GCP-\d{4}-\d+$/.test(id)) continue;
+    const html = (e.match(/<content[^>]*>([\s\S]*?)<\/content>/) ?? [])[1]?.replace(/<!\[CDATA\[|\]\]>/g, '') ?? '';
+    const txt = strip(html), d = (txt.match(/Published:\s*(\d{4}-\d{2}-\d{2})/) ?? [])[1] ?? isoOf((e.match(/<updated>([^<]+)/) ?? [])[1] ?? '');
+    if (!d || d < ago) continue;
+    const sev = (txt.match(/\b(Critical|High|Moderate to High|Medium|Moderate|Low)\b/) ?? [])[1] ?? '';
+    const cves = [...new Set(txt.match(/CVE-\d{4}-\d+/g) ?? [])];
+    const na = /no customer action|no action is (required|needed)|customers do not need to take any action/i.test(txt);
+    const u = (e.match(/<link rel="alternate" href="([^"]+)"/) ?? [])[1] ?? `https://docs.cloud.google.com/support/bulletins#${id.toLowerCase()}`;
+    const prod = (txt.match(/see the ([A-Z][\w ]+?) security bulletin/) ?? [])[1] ?? 'Google Cloud';
+    for (const cve of cves) addRef(cve, { s: 'gcp', id, u, sev: sevDe(sev.replace('Moderate to High', 'high')), na: na || undefined, pn: [prod], d });
+    n++;
+    if (!cves.some(c => items.has(c)) && /critical|high/i.test(sev)) {
+      const first = txt.replace(/Published:\s*\S+/, '').replace(/Description Severity Notes/g, '').trim().split(/(?<=\.)\s/)[0];
+      put(cloudItem(id, 'gcp', 'Google', `Google Cloud ${prod === 'Google Cloud' ? '' : prod}`.trim(), first || `${prod}: Sicherheitslücke`, d, /critical/i.test(sev) ? 2 : 3, u, na, cves)); created++;
+    }
+  }
+  stat.gcp = `${n} Bulletins, ${created} neu`;
+} catch (e) { stat.gcp = 'Fehler: ' + e.message; }
+
 // Ausgenutzte, noch unbekannte Lücken aus der CVE-Liste holen
 {
   let created = 0;
@@ -1027,6 +1086,7 @@ try {
     const ms = refs.find(r => r.s === 'msrc');
     if (ms?.pn?.length) it.aff = [...new Set([...(it.aff ?? []), ...ms.pn])].slice(0, 25);
     // Bestätigte Angriffe laut Hersteller oder ENISA -> „Sofort handeln“
+    if (refs.some(r => r.na && (r.s === 'aws' || r.s === 'gcp'))) it.na = true;
     const exr = ['msrc', 'apple', 'chrome', 'paloalto', 'fortinet', 'adobe', 'euvd', 'vulncheck'].map(k => refs.find(r => r.s === k && r.ex)).find(Boolean);
     if (exr && it.level !== 1) { it.level = 1; it.exploited = true; it.why = exr.s; }
     if (EX_WHY.includes(it.why) && !exr) { it.level = baseLevel(it); it.exploited = false; delete it.why; }
@@ -1140,7 +1200,7 @@ const feed = {
     generated: now.toISOString(), cveSince: newest, backfilled: [...backfilled], backfillVersion: 2,
     epssDay: epssOk && epssFail === 0 ? epssDay : (fullEpss ? old.meta.epssDay ?? null : epssDay),
     kevVersion: kev.catalogVersion, kevReleased: kev.dateReleased,
-    counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length, wid: list.filter(i => i.wid).length, dev: list.filter(i => i.src === 'ghsa').length, xp: list.filter(i => i.xs).length, moz: list.filter(i => i.src === 'moz').length, chrome: list.filter(i => i.src === 'chrome').length, android: list.filter(i => i.src === 'android').length },
+    counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length, wid: list.filter(i => i.wid).length, dev: list.filter(i => i.src === 'ghsa').length, xp: list.filter(i => i.xs).length, moz: list.filter(i => i.src === 'moz').length, chrome: list.filter(i => i.src === 'chrome').length, cloud: list.filter(i => i.src === 'aws' || i.src === 'gcp').length, na: list.filter(i => i.na).length, android: list.filter(i => i.src === 'android').length },
   },
   items: list,
 };
@@ -1151,6 +1211,7 @@ const slim = it => {
     cvss: it.cvss ?? null, products: it.products, seen: it.seen, k: effectKind(it) };
   for (const f of ['epss', 'epssPct', 'why', 'eco', 'xp', 'xs']) if (it[f] != null) o[f] = it[f];
   if (it.src === 'kev' && it.pub && it.pub !== '-') o.pub = it.pub;
+  if (it.na) o.na = 1;
   if (it.exploited) o.exploited = true; if (it.ransomware) o.ransomware = true;
   if (it.products.length) { if (it.aff?.length) o.aff = it.aff; if (it.ver?.length) o.ver = it.ver; }
   if (it.wid) o.w = 1; if (it.refs?.length) o.r = it.refs.length;

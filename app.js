@@ -207,9 +207,9 @@ function simpleCard(e) {
     const it = e.it; its = [it]; key = it.id; ids = [key]; href = '#d=' + encodeURIComponent(key); lv = it.level;
     icon = catIcon(myProducts(it)[0] ?? it.products[0]); const name = shortName(it);
     title = lv === 1 ? `${name}: wird angegriffen` : `${name}: ${lv === 2 ? 'kritische Lücke' : 'Sicherheitslücke'}`;
-    todo = doWhat(lv, name); fresh = isNew(it);
+    todo = it.na ? 'Vom Anbieter behoben – nichts zu tun' : doWhat(lv, name); fresh = isNew(it); if (it.na) e.na = true;
   }
-  return `<a class="card s l-${lv}${allIn(state.pin, ids) ? ' pinned' : ''}${allIn(state.ack, ids) ? ' done' : ''}" data-key="${esc(key)}" href="${href}">${cact(key, ids)}
+  return `<a class="card s l-${lv}${e.na ? ' na' : ''}${allIn(state.pin, ids) ? ' pinned' : ''}${allIn(state.ack, ids) ? ' done' : ''}" data-key="${esc(key)}" href="${href}">${cact(key, ids)}
     <span class="ic">${svg(icon)}</span><span class="tx"><span class="t1">${esc(title)}${flags(its, fresh)}</span><span class="t2">${esc(todo)} · ${e.t === 'breach' ? (daysAgo(e.b.ad) <= 60 ? 'bekannt ' + dateDe(e.b.ad) : 'Leck von ' + e.b.bd.slice(0, 4)) : dateDe(e.date ?? its[0]?.date)}</span></span></a>`;
 }
 function cardHtml(e) {
@@ -225,8 +225,8 @@ function cardHtml(e) {
       <p>${crit ? `Davon ${crit} dringend. ` : ''}${hot ? `${hot} mit hohem Angriffsrisiko. ` : ''}Mit einem aktuellen Update sind in der Regel alle auf einmal behoben.</p>${vy ? `<span class="vchip yes">${vy} betreffen deine Version</span>` : ''}</a>`;
   }
   const it = e.it;
-  return `<a class="card l-${it.level}${state.pin.has(it.id) ? ' pinned' : ''}${state.ack.has(it.id) ? ' done' : ''}" data-key="${esc(it.id)}" href="#d=${encodeURIComponent(it.id)}">${cact(it.id, [it.id])}
-    <div class="meta"><span class="badge">${LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span>${isNew(it) ? '<span class="new">Neu</span>' : ''}${it.level > 1 ? riskChip(it) : ''}${xpChip(it)}</div>
+  return `<a class="card l-${it.level}${it.na ? ' na' : ''}${state.pin.has(it.id) ? ' pinned' : ''}${state.ack.has(it.id) ? ' done' : ''}" data-key="${esc(it.id)}" href="#d=${encodeURIComponent(it.id)}">${cact(it.id, [it.id])}
+    <div class="meta"><span class="badge">${it.na ? 'Vom Anbieter behoben' : LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span>${isNew(it) ? '<span class="new">Neu</span>' : ''}${it.level > 1 && !it.na ? riskChip(it) : ''}${xpChip(it)}</div>
     <h3>${esc(titleDe(it))}</h3><p>${esc(teaser(it))}</p>${tagsHtml(it)}${verChip(it)}</a>`;
 }
 const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.6v5.9c0 4.7 3.2 8.6 8 10 4.8-1.4 8-5.3 8-10V5.6z"/><path d="m8.6 12 2.4 2.4 4.4-4.8"/></svg>';
@@ -248,8 +248,8 @@ function viewHome() {
   const from = new Date(Date.now() - state.homeDays * DAY).toISOString().slice(0, 10);
   const mineAll = state.feed.items.filter(isMine);
   const mine = mineAll.filter(i => i.date >= from);
-  const open = mine.filter(i => !state.ack.has(i.id) && verStatus(i) !== 'no');
-  const notMe = mine.filter(i => !state.ack.has(i.id) && !state.pin.has(i.id) && verStatus(i) === 'no');
+  const open = mine.filter(i => !state.ack.has(i.id) && verStatus(i) !== 'no' && !i.na);
+  const notMe = mine.filter(i => !state.ack.has(i.id) && !state.pin.has(i.id) && (verStatus(i) === 'no' || i.na));
   const openAll = open.filter(i => !state.pin.has(i.id));
   const newItems = openAll.filter(isNew);
   const openItems = openAll.filter(i => !isNew(i));
@@ -330,7 +330,7 @@ function detectDevice() {
 const WIZ = [
   { n: 'Geräte', ic: 'device', t: 'Welche Geräte und Apps nutzt du?', h: 'Wir haben dein aktuelles Gerät schon vorausgewählt.', ids: ['windows', 'macos', 'ios', 'android', 'samsung', 'linux', 'chrome', 'edge', 'firefox', 'safari', 'office', 'whatsapp', 'signal', 'zoom', 'acrobat', '7zip', 'thunderbird'] },
   { n: 'Zuhause', ic: 'house', t: 'Was steht bei dir zu Hause?', h: 'Router, Speicher und Smart Home sind beliebte Angriffsziele.', ids: ['fritzbox', 'tplink', 'netgear', 'asus', 'dlink', 'synology', 'qnap', 'unifi', 'homeassistant', 'hp', 'plex', 'wordpress', 'nextcloud'] },
-  { n: 'Beruflich', ic: 'work', t: 'Nutzt du die App auch beruflich?', h: 'Dann wähle die Systeme, die du nutzt oder betreust.', ask: true, ids: ['exchange', 'sharepoint', 'windowsserver', 'azure', 'teams', 'vmware', 'cisco', 'fortinet', 'paloalto', 'citrix', 'ivanti', 'sophos', 'sap', 'servicenow', 'atlassian', 'veeam', 'gitlab', 'eco-npm', 'eco-pip'] },
+  { n: 'Beruflich', ic: 'work', t: 'Nutzt du die App auch beruflich?', h: 'Dann wähle die Systeme, die du nutzt oder betreust.', ask: true, ids: ['exchange', 'sharepoint', 'windowsserver', 'azure', 'aws', 'gcp', 'entra', 'teams', 'vmware', 'cisco', 'fortinet', 'paloalto', 'citrix', 'ivanti', 'sophos', 'sap', 'servicenow', 'atlassian', 'veeam', 'gitlab', 'eco-npm', 'eco-pip'] },
   { n: 'Konten', ic: 'key', t: 'Wo hast du Konten?', h: 'Wir zeigen dir bekannte Datenlecks dieser Dienste – ganz ohne E-Mail-Adresse.', acc: true, ids: ['adobe.com', 'linkedin.com', 'dropbox.com', 'canva.com', 'facebook.com', 'twitter.com', 'deezer.com', 'yahoo.com', 'myfitnesspal.com', 'duolingo.com'] },
 ];
 function viewWizard() {
@@ -366,7 +366,7 @@ const POP_NAME = new Map(POPULAR);
 const SRC_OFF = new Set(store.get('srcOff', []));
 const XS_SRC = { edb: 'exploitdb', msf: 'metasploit', nuc: 'nuclei', poc: 'vulnrichment' };
 const WHY_SRC = { msrc: 'msrc', euvd: 'euvd', cisa: 'vulnrichment', apple: 'apple', chrome: 'chrome', paloalto: 'paloalto', fortinet: 'fortinet', adobe: 'adobe', vulncheck: 'vulncheck', epss: 'epss' };
-const ITEM_SRC = { kev: 'kev', ghsa: 'ghsa', moz: 'mozilla', android: 'android', chrome: 'chrome', avm: 'avm' };
+const ITEM_SRC = { kev: 'kev', ghsa: 'ghsa', moz: 'mozilla', android: 'android', chrome: 'chrome', avm: 'avm', aws: 'aws', gcp: 'gcp' };
 const refSrc = s => (s.startsWith('csaf-') ? 'csaf' : s);
 function applySources() {
   const all = state.allItems ?? (state.allItems = state.feed.items);
@@ -403,7 +403,10 @@ const SOURCES = [
     ['metasploit', 'Metasploit', 'https://github.com/rapid7/metasploit-framework', 'BSD-3-Clause · © Rapid7'],
     ['nuclei', 'Nuclei-Vorlagen', 'https://github.com/projectdiscovery/nuclei-templates', 'MIT · © ProjectDiscovery']]],
   ['Hersteller', [
-    ['msrc', 'Microsoft', 'https://msrc.microsoft.com/update-guide', 'Einstufung, Angriffe, KB · nur Fakten'],
+    ['msrc', 'Microsoft (inkl. Azure)', 'https://msrc.microsoft.com/update-guide', 'Einstufung, Angriffe, KB, Cloud-CVEs · nur Fakten'],
+    ['aws', 'AWS Security Bulletins', 'https://aws.amazon.com/security/security-bulletins/', 'Cloud-Hinweise, „keine Aktion nötig“ · nur Fakten'],
+    ['alas', 'Amazon Linux (ALAS)', 'https://alas.aws.amazon.com/', 'Paket-Updates · nur Fakten'],
+    ['gcp', 'Google Cloud Security Bulletins', 'https://docs.cloud.google.com/support/bulletins', 'Einstufung, „keine Aktion nötig“ · nur Fakten'],
     ['apple', 'Apple', 'https://support.apple.com/en-us/100100', 'Updates, „möglicherweise ausgenutzt“ · nur Fakten'],
     ['chrome', 'Google Chrome', 'https://chromereleases.googleblog.com/', 'Einstufung, Angriffe · nur Fakten'],
     ['android', 'Android-Bulletins', 'https://source.android.com/docs/security/bulletin', 'CC BY 4.0 · über OSV'],
@@ -612,7 +615,7 @@ const VER_HINT = { windows: '24H2 oder Windows 11', windowsserver: 'Server 2022'
 // ---- Meins: Privat | Beruflich | Konten – je Bereich: Deine Auswahl, Beliebt (Top 10), Alle von A bis Z
 const TOP = {
   privat: ['windows', 'macos', 'ios', 'android', 'chrome', 'firefox', 'safari', 'office', 'fritzbox', 'whatsapp'],
-  beruf: ['windows', 'office', 'exchange', 'teams', 'windowsserver', 'azure', 'vmware', 'fortinet', 'cisco', 'citrix'],
+  beruf: ['windows', 'office', 'exchange', 'teams', 'windowsserver', 'azure', 'aws', 'vmware', 'fortinet', 'cisco'],
 };
 const inCtx = (p, ctx) => p.ctx === 'beide' || p.ctx === ctx;
 const ctxCount = ctx => state.catalog.products.filter(p => inCtx(p, ctx) && state.sel.has(p.id)).length;
@@ -651,6 +654,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '2.2', d: '2026-12-09', n: ['Cloud-Dienste: neue Kategorie mit Microsoft Azure, Amazon Web Services (AWS) und Google Cloud; Entra ID & Active Directory jetzt separat', 'Neue Quellen: AWS Security Bulletins, Amazon Linux und Google Cloud Security Bulletins', '„Vom Anbieter behoben“: Cloud-Lücken, bei denen du nichts tun musst, erscheinen grau und nicht mehr unter „Zu tun“'] },
   { v: '2.1', d: '2026-12-09', n: ['VulnCheck KEV aktiv: rund 350 weitere ausgenutzte Lücken stehen unter „Sofort handeln“', 'Betrugswarnungen lassen sich zu „Meins“ hinzufügen – einzeln, über die Marke oder alle auf einmal (auch unter Meins → Konten)', 'Einheitliche Abstände auf allen Seiten', 'Info → Datenquellen: Sortierung direkt im Kasten'] },
   { v: '2.0', d: '2026-12-09', n: ['Betrugswarnungen: Phishing-Radar der Verbraucherzentrale und Watchlist Internet – in „Für mich“, wenn es um deine Konten geht, und unter „Lücken“ (Art „Betrug“)', 'Konten: Banken, Paketdienste und Mobilfunk für passende Phishing-Warnungen', 'Neue Quellen: Adobe, SAP, Oracle, Samsung, FRITZ!, Zero Day Initiative, CERT/CC, weitere Hersteller über CSAF und optional VulnCheck KEV', 'In jeder Meldung direkt unter dem Titel: Gerät, App oder Konto mit einem Tipp zu „Meins“ hinzufügen – auch bei Datenlecks und Betrugswarnungen', 'Info → Datenquellen: jede Quelle einzeln abschaltbar, sortierbar nach Thema, Lizenz oder A bis Z (innerhalb der Gruppen alphabetisch)'] },
   { v: '1.9', d: '2026-12-09', n: ['Ruhigeres Farbschema in Grün, passend zum Logo; Warnstufen-Farben bleiben', 'Detailansicht entschlackt: kurze Zusammenfassung oben, „Was soll ich tun?“ direkt darunter, weitere Quellen aufklappbar', 'Kürzere Produktnamen in Titeln (ohne Versionsangaben und Wiederholungen)'] },
@@ -793,6 +797,9 @@ function refsBox(it) {
       case 'zdi': return `<li><b>Zero Day Initiative</b>: ${esc(r.id)}<br>${lnk(r.u, 'Advisory lesen')}</li>`;
       case 'certcc': return `<li><b>CERT/CC</b>: ${esc(r.id)}<br>${lnk(r.u, 'Vulnerability Note')}</li>`;
       case 'vulncheck': return `<li><b>VulnCheck KEV</b>: als ausgenutzt gelistet<br>${lnk(r.u, 'Bei VulnCheck ansehen')}</li>`;
+      case 'aws': return `<li><b>AWS</b>: ${esc(r.id)}${r.na ? ' · <b>keine Aktion nötig</b>' : ''}<br>${lnk(r.u, 'AWS Security Bulletin')}</li>`;
+      case 'alas': return `<li><b>Amazon Linux</b>: ${esc(r.id)}${sev}${r.pk?.length ? ` · Paket ${esc(r.pk.join(', '))}` : ''}<br>${lnk(r.u, 'Amazon Linux Security Center')}</li>`;
+      case 'gcp': return `<li><b>Google Cloud</b>: ${esc(r.id)}${r.pn?.length ? ` · ${esc(r.pn.join(', '))}` : ''}${sev}${r.na ? ' · <b>keine Aktion nötig</b>' : ''}<br>${lnk(r.u, 'Google Cloud Security Bulletin')}</li>`;
       case 'certat': return `<li><b>CERT.at</b> (Österreich): Warnung${r.d ? ' vom ' + new Date(r.d + 'T12:00:00').toLocaleDateString('de-DE') : ''}<br>${lnk(r.u, 'Warnung lesen')}</li>`;
       default: return r.s.startsWith('csaf-') ? `<li><b>${esc(r.s.slice(5)[0].toUpperCase() + r.s.slice(6))}</b>: ${esc(r.id)}${sev}<br>${lnk(r.u, 'Hinweis des Herstellers')}</li>` : '';
     }
@@ -894,10 +901,10 @@ function detailHtml(it) {
   const vs = verStatus(it);
   const verTxt = vs === 'yes' ? 'Ja – deine angegebene Version liegt im betroffenen Bereich.' : vs === 'no' ? 'Vermutlich nicht – deine angegebene Version wird nicht als betroffen genannt. Prüfe es im Zweifel beim Hersteller.' : null;
   return `<button class="back" data-act="back">‹ Zurück</button>
-    <div class="l-${it.level}"><div class="meta"><span class="badge">${LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span></div>
+    <div class="l-${it.level}${it.na ? ' na' : ''}"><div class="meta"><span class="badge">${it.na ? 'Vom Anbieter behoben' : LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span></div>
     <h1 id="sheetTitle">${esc(titleDe(it))}</h1>${tagsHtml(it)}${addMineHtml(it)}
-    <p class="lead">${it.level === 1 ? `Angreifer nutzen diese Lücke bereits aus.${it.ransomware ? ' Auch für Erpressungs-Angriffe (Ransomware).' : ''}` : `${it.level === 2 ? 'Kritische' : 'Schwere'} Lücke, bisher keine bestätigten Angriffe.`} ${EFFECT[effectKind(it)]}</p>
-    <section class="box act"><h2>Was soll ich tun?</h2>${adviceHtml(it)}</section>
+    <p class="lead">${it.na ? 'Bereits vom Anbieter behoben. ' : ''}${it.level === 1 ? `Angreifer nutzen diese Lücke bereits aus.${it.ransomware ? ' Auch für Erpressungs-Angriffe (Ransomware).' : ''}` : `${it.level === 2 ? 'Kritische' : 'Schwere'} Lücke, bisher keine bestätigten Angriffe.`} ${EFFECT[effectKind(it)]}</p>
+    ${it.na ? '<section class="box act"><h2>Was soll ich tun?</h2><p><b>Nichts.</b> Der Anbieter hat die Lücke in seinem Cloud-Dienst bereits selbst geschlossen. Die Meldung dient nur der Transparenz.</p></section>' : `<section class="box act"><h2>Was soll ich tun?</h2>${adviceHtml(it)}</section>`}
     <section class="box"><h2>Bin ich betroffen?</h2>
       <p>${verTxt ?? (mine ? 'Wahrscheinlich ja: Das Produkt gehört zu deiner Auswahl. Ob genau deine Version betroffen ist, steht in den Hinweisen des Herstellers.' + (Object.keys(state.ver).length ? '' : ' Tipp: Unter „Meins“ kannst du deine Version angeben.') : 'Nur wenn du das genannte Produkt nutzt. Es gehört nicht zu deiner Auswahl.')}</p></section>
     ${riskBox(it)}
@@ -910,7 +917,7 @@ function detailHtml(it) {
         ${it.cwes.length ? `<dt>Art</dt><dd>${esc(it.cwes.join(', '))}</dd>` : ''}
         ${it.due ? `<dt>Frist</dt><dd>${new Date(it.due + 'T12:00:00').toLocaleDateString('de-DE')} (Vorgabe für US-Behörden)</dd>` : ''}
         ${verList(it)}
-        <dt>Quelle</dt><dd>${{ kev: 'CISA KEV-Katalog', cve: 'CVE-Programm', ghsa: 'GitHub Advisory Database (CC BY 4.0)', avm: 'FRITZ! (AVM)', moz: 'Mozilla Security Advisories (MPL 2.0)', android: 'Android-Sicherheitsbulletin (CC BY 4.0)', chrome: 'Chrome Releases (Google)' }[it.src] ?? ''}${{ msrc: ' · Angriffe von Microsoft bestätigt', euvd: ' · laut EU-Schwachstellendatenbank (ENISA) ausgenutzt', cisa: ' · laut CISA aktiv ausgenutzt', adobe: ' · Angriffe von Adobe bestätigt', vulncheck: ' · laut VulnCheck KEV ausgenutzt', apple: ' · Angriffe laut Apple möglich', chrome: ' · Angriffe von Google bestätigt', paloalto: ' · Angriffe von Palo Alto Networks bestätigt', fortinet: ' · Angriffe von Fortinet bestätigt' }[it.why] ?? ''}</dd>${it.wid ? `<dt>BSI</dt><dd>${esc(it.wid.id)}</dd>` : ''}</dl>
+        <dt>Quelle</dt><dd>${{ kev: 'CISA KEV-Katalog', cve: 'CVE-Programm', ghsa: 'GitHub Advisory Database (CC BY 4.0)', avm: 'FRITZ! (AVM)', aws: 'AWS Security Bulletins', gcp: 'Google Cloud Security Bulletins', moz: 'Mozilla Security Advisories (MPL 2.0)', android: 'Android-Sicherheitsbulletin (CC BY 4.0)', chrome: 'Chrome Releases (Google)' }[it.src] ?? ''}${{ msrc: ' · Angriffe von Microsoft bestätigt', euvd: ' · laut EU-Schwachstellendatenbank (ENISA) ausgenutzt', cisa: ' · laut CISA aktiv ausgenutzt', adobe: ' · Angriffe von Adobe bestätigt', vulncheck: ' · laut VulnCheck KEV ausgenutzt', apple: ' · Angriffe laut Apple möglich', chrome: ' · Angriffe von Google bestätigt', paloalto: ' · Angriffe von Palo Alto Networks bestätigt', fortinet: ' · Angriffe von Fortinet bestätigt' }[it.why] ?? ''}</dd>${it.wid ? `<dt>BSI</dt><dd>${esc(it.wid.id)}</dd>` : ''}</dl>
       <p class="orig" lang="en">${esc(it.title)}${it.title && it.desc ? ' – ' : ''}${esc(it.desc)}</p>
       <ul class="links">${links.map(linkLi).join('')}</ul></details>
     <p class="note">Erklärung automatisch vereinfacht. Maßgeblich sind die Angaben des Herstellers.</p>
@@ -1250,7 +1257,7 @@ function wizFinish() {
 }
 function updBadge() {
   const t = document.querySelector('.tabs a[data-tab=home]'); if (!t || !state.feed) return;
-  const n = state.feed.items.filter(i => isMine(i) && isNew(i) && !state.ack.has(i.id)).length + new Set(myBreaches().filter(b => bNew(b) && !state.ack.has('b:' + b.n)).map(b => b.n)).size;
+  const n = state.feed.items.filter(i => isMine(i) && isNew(i) && !i.na && !state.ack.has(i.id)).length + new Set(myBreaches().filter(b => bNew(b) && !state.ack.has('b:' + b.n)).map(b => b.n)).size;
   let b = t.querySelector('b'); if (!b) { b = document.createElement('b'); t.append(b); }
   b.hidden = !n; b.textContent = n > 99 ? '99+' : n;
 }
@@ -1419,6 +1426,7 @@ async function load() {
   state.byId = new Map(state.feed.items.map(i => [i.id, i]));
   state.prod = new Map(state.catalog.products.map(p => [p.id, p]));
   state.prodRx = new Map(state.catalog.products.map(p => [p.id, p.m.filter(r => r.p).map(r => { try { return new RegExp(r.p, 'i'); } catch { return null; } }).filter(Boolean)]));
+  if (state.sel.has('azure') && !store.get('migEntra', false)) { state.sel.add('entra'); store.set('migEntra', true); saveSel(); }
   state.sel = new Set([...state.sel].filter(p => state.prod.has(p)));
   setStand();
   route();

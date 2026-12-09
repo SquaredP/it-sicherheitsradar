@@ -25,6 +25,10 @@
    "name": "Netzwerk & Sicherheit"
   },
   {
+   "id": "cloud",
+   "name": "Cloud-Dienste"
+  },
+  {
    "id": "platform",
    "name": "Plattformen & Server-Software"
   },
@@ -489,15 +493,57 @@
   },
   {
    "id": "azure",
-   "name": "Azure, Entra ID & Active Directory",
+   "name": "Microsoft Azure",
+   "g": "cloud",
+   "ctx": "beruf",
+   "m": [
+    {
+     "v": "microsoft",
+     "p": "azure"
+    }
+   ],
+   "upd": "Meist behebt Microsoft das selbst. Wenn eine Aktion nötig ist: Hinweis im Azure-Portal unter Service Health beachten."
+  },
+  {
+   "id": "entra",
+   "name": "Entra ID & Active Directory",
    "g": "msserver",
    "ctx": "beruf",
    "m": [
     {
      "v": "microsoft",
-     "p": "azure|entra|active directory|identity manager|tunnel"
+     "p": "entra|active directory|identity manager"
     }
    ]
+  },
+  {
+   "id": "aws",
+   "name": "Amazon Web Services (AWS)",
+   "g": "cloud",
+   "ctx": "beruf",
+   "m": [
+    {
+     "v": "^(aws|amazon)$"
+    },
+    {
+     "v": "amazon|aws",
+     "p": "aws|amazon|ec2|s3|lambda|eks|q developer|cloudformation|sdk|linux"
+    }
+   ],
+   "upd": "Meist behebt AWS das selbst. Wenn eine Aktion nötig ist: betroffene Werkzeuge, SDKs, Agenten oder Images aktualisieren."
+  },
+  {
+   "id": "gcp",
+   "name": "Google Cloud",
+   "g": "cloud",
+   "ctx": "beruf",
+   "m": [
+    {
+     "v": "google",
+     "p": "google cloud|gke|kubernetes engine|compute engine|apigee|cloud run|cloud sql|bigquery|vertex|anthos|service mesh|looker|cloud build|dataproc|cluster director"
+    }
+   ],
+   "upd": "Meist behebt Google das selbst. Wenn eine Aktion nötig ist: Hinweise im Bulletin befolgen, z. B. GKE-Knoten aktualisieren."
   },
   {
    "id": "cisco",

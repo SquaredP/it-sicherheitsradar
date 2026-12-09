@@ -11,6 +11,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
   1. *Sofort handeln* – wird nachweislich angegriffen (CISA KEV, VulnCheck KEV, CISA-Bewertung, ENISA EUVD oder vom Hersteller bestätigt: Microsoft, Apple, Google, Adobe, Palo Alto Networks, Fortinet)
   2. *Zeitnah aktualisieren* – CVSS ≥ 9 bzw. Herstellereinstufung „kritisch“, EPSS ≥ 10 % oder öffentlicher Angriffscode
   3. *Im Blick behalten* – CVSS 7–8,9 bzw. „hoch“ (bei wichtigen Unternehmensplattformen auch mittlere Lücken)
+- **Cloud-Dienste** – Microsoft Azure, AWS und Google Cloud; Lücken, die der Anbieter selbst geschlossen hat (CVE-Tag `exclusively-hosted-service` bzw. „no customer action“), erscheinen grau als „Vom Anbieter behoben“ und nicht unter „Zu tun“
 - **Lücken** – alle Meldungen mit Filtern (Art, Stufe inkl. „Angriffscode“, Zeitraum, Status), Sortierung; Hersteller oder Produkt direkt aus einer Meldung zu „Meins“ hinzufügen
 - **Trends** – Balkendiagramm je Tag/Woche/Monat, stufenlos zoombar (1 Tag bis 12 Monate), Patchday-Linien, Kennzahlen, Zeit bis zur Ausnutzung
 - **Meins** – Privat / Beruflich / Konten, je Bereich: deine Auswahl, Top 10, alle von A bis Z; optionale Version je Produkt; eigene Suchbegriffe
@@ -68,6 +69,9 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | [VulnCheck KEV](https://vulncheck.com/kev) | frei mit deutlicher Quellenangabe | „ausgenutzt“, 1× täglich; braucht das Secret `VULNCHECK_TOKEN` (ohne wird die Quelle übersprungen) |
 | [Phishing-Radar der Verbraucherzentrale](https://www.verbraucherzentrale.de/phishing-radar) (über Mastodon-RSS) | keine Lizenz veröffentlicht | nur erkannte Marke, Datum, Link |
 | [Watchlist Internet](https://www.watchlist-internet.at/) (RSS) | keine Lizenz veröffentlicht | nur Titel, Datum, Link |
+| [AWS Security Bulletins](https://aws.amazon.com/security/security-bulletins/) (RSS) | keine Lizenz veröffentlicht | nur Titel/CVE, „keine Aktion nötig“, Link |
+| [Amazon Linux Security Center (ALAS)](https://alas.aws.amazon.com/) (RSS) | keine Lizenz veröffentlicht | nur Kennung, Paket, Einstufung, Link |
+| [Google Cloud Security Bulletins](https://docs.cloud.google.com/support/bulletins) (Atom) | keine Lizenz veröffentlicht | nur Kennung, Dienst, Einstufung, „keine Aktion nötig“, Link |
 | [Ubuntu Security Notices](https://ubuntu.com/security/notices) | CC BY-SA 4.0 | nur Kennung, Paketname, Link |
 | [Debian Security Tracker](https://security-tracker.debian.org/) | keine Lizenz veröffentlicht | nur Kennung, Paket, behobene Version, Link |
 | [Microsoft Security Update Guide](https://msrc.microsoft.com/update-guide) | keine Lizenz veröffentlicht | nur Fakten + Link |
