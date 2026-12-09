@@ -462,6 +462,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '1.2', d: '2026-12-09', n: ['Nach unten ziehen lädt die Daten neu – auch in der Homescreen-App'] },
   { v: '1.1', d: '2026-12-09', n: ['„Für mich“ lässt sich nach Dringlichkeit oder nach Datum sortieren (Link neben „Zu tun“)', 'Info zeigt, ob die anonyme Statistik aktiv oder blockiert ist'] },
   { v: '1.0.2', d: '2026-12-09', n: ['Behoben: „Invalid Date“ bei einzelnen Lücken in Sammelmeldungen'] },
   { v: '1.0.1', d: '2026-12-09', n: ['Behoben: Nach einem Update konnte die Darstellung kaputt aussehen, weil der Browser alte Stildateien verwendete'] },
@@ -1003,6 +1004,35 @@ function loadStats() {
 }
 if (statsOn()) loadStats();
 
+// ---- Nach unten ziehen = neu laden ----------------------------------------------
+// Im Browser übernimmt das der Browser selbst (lädt die Seite neu). Als Homescreen-App
+// (ohne eigene Geste) holen wir die Daten frisch und zeigen den Fortschritt oben an.
+const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+async function pullRefresh() {
+  const ptr = $('#ptr'); ptr.classList.add('spin');
+  let n = -1;
+  try { await checkApp(); if (appUpdate) { location.reload(); return; } n = await checkData(); state._bLoading = null; state.breaches = null; loadBreaches(); } catch { n = -2; }
+  ptr.classList.remove('spin', 'show'); ptr.style.transform = '';
+  if (n === -2) showToast('<span>Keine Verbindung – bitte später erneut versuchen</span>', 4000);
+  else if (n <= 0) showToast(`<span>Alles aktuell · ${$('#stand').textContent}</span>`, 3000);
+}
+if (STANDALONE || new URLSearchParams(location.search).has('ptr')) {
+  let y0 = null, pull = 0;
+  addEventListener('touchstart', e => { y0 = scrollY <= 0 && $('#sheet').hidden && !$('#ptr').classList.contains('spin') ? e.touches[0].clientY : null; pull = 0; }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    pull = Math.max(0, Math.min(110, (e.touches[0].clientY - y0) * 0.55));
+    const ptr = $('#ptr'); ptr.classList.toggle('show', pull > 8); ptr.classList.toggle('ready', pull >= 64);
+    ptr.style.transform = `translateY(${pull}px) rotate(${pull * 3}deg)`;
+  }, { passive: true });
+  addEventListener('touchend', () => {
+    if (y0 === null) return; y0 = null;
+    const ptr = $('#ptr');
+    if (pull >= 64) { ptr.style.transform = 'translateY(64px)'; pullRefresh(); }
+    else { ptr.classList.remove('show', 'ready'); ptr.style.transform = ''; }
+  });
+}
+
 // ---- Automatische Aktualisierung ------------------------------------------------
 function setStand() {
   const gen = new Date(state.feed.meta.generated), age = (Date.now() - gen) / 3600000;
@@ -1027,7 +1057,7 @@ async function checkApp() { // neue App-Version auf GitHub Pages?
 }
 async function checkData() {
   const f = await getJ(DATA_BASE + 'feed.json');
-  if (f.meta.generated <= state.feed.meta.generated) return;
+  if (f.meta.generated <= state.feed.meta.generated) return -1;
   const dev = await getJ(DATA_BASE + 'feed-dev.json').catch(() => ({ items: state.feed.items.filter(i => i.src === 'ghsa') }));
   const known = new Set(state.feed.items.map(i => i.id));
   const items = [...f.items, ...dev.items].sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level);
@@ -1038,6 +1068,7 @@ async function checkData() {
   setStand();
   const y = scrollY; render(); scrollTo(0, y); lockBody(!$('#sheet').hidden);
   if (fresh) showToast(`<span>${fresh} neue ${fresh === 1 ? 'Meldung' : 'Meldungen'} für dich</span><button data-act="toHome">Ansehen</button>`, 8000);
+  return fresh;
 }
 async function refresh() {
   if (checking) return; checking = true; lastCheck = Date.now();
