@@ -77,7 +77,10 @@ for (const v of kev.vulnerabilities) {
 // ---- 2) Neue kritische CVEs --------------------------------------------------
 // Aufbewahrung: alle Quellen 365 Tage, Älteres fällt weg
 const keepFrom = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
-for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android', 'chrome', 'avm', 'aws', 'gcp'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) items.set(i.id, i);
+for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android', 'chrome', 'avm', 'aws', 'gcp'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) {
+  if (i.src === 'aws' || i.src === 'gcp') i.title = i.title.replace(/^(CVE-\d{4}-\d+(\s*(,|and)\s*CVE-\d{4}-\d+)*)\s*[-–:]\s*/i, '').replace(/^\s*Description\s+/, '');
+  items.set(i.id, i);
+}
 // Grundstufe ohne Aufwertungen (EPSS, Angriffscode, Herstellerangaben)
 const EX_WHY = ['msrc', 'apple', 'chrome', 'paloalto', 'fortinet', 'adobe', 'vulncheck', 'euvd'];
 const baseLevel = it => it.base ?? (it.cvss >= 9 ? 2 : 3);
@@ -1021,7 +1024,7 @@ try {
     // Bulletins ohne bekannte Meldung werden eigene Einträge (Stufe „Im Blick“, Cloud)
     if (!cves.some(c => items.has(c))) {
       const id = cves[0] ?? 'AWS-' + (it.link.match(/\/([^/]+)\/?$/) ?? [, d])[1].toUpperCase().slice(0, 40);
-      if (!items.has(id)) { put(cloudItem(id, 'aws', 'AWS', 'AWS', it.title, d, 3, u, na, cves)); created++; }
+      if (!items.has(id)) { put(cloudItem(id, 'aws', 'AWS', 'AWS', it.title.replace(/^(CVE-\d{4}-\d+(\s*(,|and)\s*CVE-\d{4}-\d+)*)\s*[-–:]\s*/i, ''), d, 3, u, na, cves)); created++; }
     }
   }
   stat.aws = `${n} Bulletins, ${created} neu`;
@@ -1053,7 +1056,7 @@ try {
     for (const cve of cves) addRef(cve, { s: 'gcp', id, u, sev: sevDe(sev.replace('Moderate to High', 'high')), na: na || undefined, pn: [prod], d });
     n++;
     if (!cves.some(c => items.has(c)) && /critical|high/i.test(sev)) {
-      const first = txt.replace(/Published:\s*\S+/, '').replace(/Description Severity Notes/g, '').trim().split(/(?<=\.)\s/)[0];
+      const first = txt.replace(/Published:\s*\S+/, '').replace(/(Updated:\s*\S+)/g, '').replace(/Description Severity Notes/g, '').replace(/^\s*Description\s+/, '').trim().split(/(?<=\.)\s/)[0];
       put(cloudItem(id, 'gcp', 'Google', `Google Cloud ${prod === 'Google Cloud' ? '' : prod}`.trim(), first || `${prod}: Sicherheitslücke`, d, /critical/i.test(sev) ? 2 : 3, u, na, cves)); created++;
     }
   }
@@ -1076,7 +1079,7 @@ try {
   for (const [c, list] of Object.entries(R.cves)) {
     // Distributions-Hinweise nur für Lücken behalten, die wir anzeigen (sonst wächst der Stand stark), max. 3 je Quelle
     const shown = items.has(c), per = {};
-    const l = list.filter(r => (!r.d || r.d >= keep) && (shown || (r.s !== 'ubuntu' && r.s !== 'debian')) && (!['ubuntu', 'debian'].includes(r.s) || (per[r.s] = (per[r.s] ?? 0) + 1) <= 3));
+    const l = list.filter(r => (!r.d || r.d >= keep) && (shown || !['ubuntu', 'debian', 'alas'].includes(r.s)) && (!['ubuntu', 'debian', 'alas'].includes(r.s) || (per[r.s] = (per[r.s] ?? 0) + 1) <= 3));
     if (l.length) R.cves[c] = l; else delete R.cves[c];
   }
   for (const it of items.values()) {
