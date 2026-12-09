@@ -15,6 +15,8 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 - **Trends** – Balkendiagramm je Tag/Woche/Monat, stufenlos zoombar (1 Tag bis 12 Monate), Patchday-Linien, Kennzahlen, Zeit bis zur Ausnutzung
 - **Meins** – Privat / Beruflich / Konten, je Bereich: deine Auswahl, Top 10, alle von A bis Z; optionale Version je Produkt; eigene Suchbegriffe
 - **Konten** – bekannte Datenlecks bei genutzten Diensten, Passwort-Check (k-Anonymität)
+- **Betrugswarnungen** – Phishing-Mails/-SMS und Fake-Shops; in „Für mich“, wenn eine deiner Marken (Bank, Paketdienst, Shop) betroffen ist, sonst unter „Lücken“ → Art „Betrug“
+- **Datenquellen einzeln abschaltbar** (Info) – Meldungen, Einstufungen und Verweise der Quelle verschwinden, nur auf diesem Gerät
 - Einrichtung in 4 Schritten mit Fortschrittsanzeige (jederzeit überspringbar); Erledigt/Anheften (Wischen, Knöpfe, Tastatur); 12 Monate Rückschau
 - Kein Konto, keine Cookies – Auswahl und Markierungen bleiben im Browser; anonyme Statistik per Cloudflare Web Analytics (abschaltbar)
 
@@ -55,6 +57,17 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | [Cisco](https://sec.cloudapps.cisco.com/security/center/publicationListing.x) (RSS) | keine Lizenz veröffentlicht | nur CVE, Einstufung, Link (Abruf war zeitweise gesperrt) |
 | [CISA ICS-Advisories](https://github.com/cisagov/CSAF) (CSAF) | gemeinfrei (US-Regierung) | Kennung, Titel, Einstufung, Link |
 | [NCSC-NL](https://advisories.ncsc.nl/) (CSAF) | Nutzungsbedingungen im Dokument | nur Kennung, Einstufung, Link |
+| [Adobe Security Bulletins](https://helpx.adobe.com/security.html) | keine Lizenz veröffentlicht | nur CVE, Priorität, „exploited“, Link |
+| [SAP Security Patch Day](https://support.sap.com/en/my-support/knowledge-base/security-notes-news.html) | keine Lizenz veröffentlicht | nur CVE, Priorität („Hot News“), Link |
+| [Oracle Security Alerts](https://www.oracle.com/security-alerts/) | keine Lizenz veröffentlicht | nur CVE → Patch-Update, Link |
+| [Samsung Mobile Security](https://security.samsungmobile.com/) | keine Lizenz veröffentlicht | nur CVE → Monatsupdate, Link |
+| [FRITZ! (AVM)](https://fritz.com/pages/sicherheitsinformationen-zu-updates) | keine Lizenz veröffentlicht | FRITZ!OS-Version, Datum, Link |
+| Juniper, Broadcom/VMware, Atlassian, GitLab (CSAF, sofern angeboten) | je Anbieter | nur Kennung, Einstufung, Link |
+| [Zero Day Initiative](https://www.zerodayinitiative.com/advisories/published/) (RSS) | © Trend Micro | nur Kennung + Link |
+| [CERT/CC Vulnerability Notes](https://kb.cert.org/vuls/) | keine Lizenz veröffentlicht | nur Kennung + Link |
+| [VulnCheck KEV](https://vulncheck.com/kev) (optional) | frei mit Quellenangabe | „ausgenutzt“ – nur mit Secret `VULNCHECK_TOKEN` |
+| [Phishing-Radar der Verbraucherzentrale](https://www.verbraucherzentrale.de/phishing-radar) (über Mastodon-RSS) | keine Lizenz veröffentlicht | nur erkannte Marke, Datum, Link |
+| [Watchlist Internet](https://www.watchlist-internet.at/) (RSS) | keine Lizenz veröffentlicht | nur Titel, Datum, Link |
 | [Ubuntu Security Notices](https://ubuntu.com/security/notices) | CC BY-SA 4.0 | nur Kennung, Paketname, Link |
 | [Debian Security Tracker](https://security-tracker.debian.org/) | keine Lizenz veröffentlicht | nur Kennung, Paket, behobene Version, Link |
 | [Microsoft Security Update Guide](https://msrc.microsoft.com/update-guide) | keine Lizenz veröffentlicht | nur Fakten + Link |

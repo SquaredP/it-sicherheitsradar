@@ -77,9 +77,9 @@ for (const v of kev.vulnerabilities) {
 // ---- 2) Neue kritische CVEs --------------------------------------------------
 // Aufbewahrung: alle Quellen 365 Tage, Älteres fällt weg
 const keepFrom = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
-for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android', 'chrome'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) items.set(i.id, i);
+for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android', 'chrome', 'avm'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) items.set(i.id, i);
 // Grundstufe ohne Aufwertungen (EPSS, Angriffscode, Herstellerangaben)
-const EX_WHY = ['msrc', 'apple', 'chrome', 'paloalto', 'fortinet', 'euvd'];
+const EX_WHY = ['msrc', 'apple', 'chrome', 'paloalto', 'fortinet', 'adobe', 'vulncheck', 'euvd'];
 const baseLevel = it => it.base ?? (it.cvss >= 9 ? 2 : 3);
 
 let since = old.meta.cveSince ?? new Date(now - FIRST_RUN_DAYS * DAY).toISOString();
@@ -821,6 +821,186 @@ try {
   stat.cisco = `${n} Verweise`;
 } catch (e) { stat.cisco = 'Fehler: ' + e.message; }
 
+// ---- Weitere Herstellerhinweise (Fakten + Link) ---------------------------------
+const UAH = { headers: { 'User-Agent': 'Mozilla/5.0 (IT-Sicherheitsradar; +https://github.com/SquaredP/it-sicherheitsradar)', 'Accept-Language': 'de,en;q=0.8' } };
+const ago = yearAgo.toISOString().slice(0, 10), todayIso = now.toISOString().slice(0, 10);
+const PRIO = t => /hot news|critical|kritisch|priority 1/i.test(t) ? 'kritisch' : /\bhigh\b|hoch|priority 2/i.test(t) ? 'hoch' : /medium|moderate|mittel|priority 3/i.test(t) ? 'mittel' : '';
+
+// p) Adobe Security Bulletins: Priorität, „exploited in the wild“ (1× täglich, nur neue Bulletins)
+try {
+  const st = S('adobe'); st.seen ??= {}; let n = 0, ex = 0;
+  const list = await getText('https://helpx.adobe.com/security/security-bulletin.html', UAH);
+  const links = [...new Set([...list.matchAll(/href="((?:https:\/\/helpx\.adobe\.com)?\/security\/products\/[^"]+?\/(apsb\d{2}-\d{2,3})\.html)"/gi)].map(m => m[1] + '|' + m[2].toUpperCase()))];
+  for (const l of links) {
+    if (!timeLeft()) break;
+    const [path, id] = l.split('|'); if (st.seen[id]) continue;
+    const u = path.startsWith('http') ? path : 'https://helpx.adobe.com' + path;
+    const txt = strip(await getText(u, UAH));
+    const d = isoOf((txt.match(/(?:Date Published|Published)\s*:?\s*([A-Z][a-z]+ \d{1,2},? \d{4})/) ?? [])[1] ?? '') || todayIso;
+    st.seen[id] = d; if (d < ago) continue;
+    const prio = (txt.match(/Priority\s*(\d)/i) ?? [])[1];
+    const exp = /aware of (?:a |reports? )?(?:that )?CVE-\d{4}-\d+[^.]{0,80}exploited|exploited in the wild|limited attacks/i.test(txt);
+    for (const cve of new Set(txt.match(/CVE-\d{4}-\d+/g) ?? [])) { addRef(cve, { s: 'adobe', id, u, sev: prio === '1' ? 'kritisch' : prio === '2' ? 'hoch' : prio ? 'mittel' : '', ex: exp || undefined, d }); if (exp) forceCves.add(cve); }
+    n++; if (exp) ex++;
+  }
+  for (const [k, d] of Object.entries(st.seen)) if (d < ago) delete st.seen[k];
+  stat.adobe = `${n} Bulletins, ${ex} mit Angriffen`;
+} catch (e) { stat.adobe = 'Fehler: ' + e.message; }
+
+// q) SAP Security Patch Day: monatliche Übersicht mit „Hot News“
+try {
+  const st = S('sap'); st.seen ??= {}; let n = 0;
+  const MON = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+  for (let k = 0; k < 12 && timeLeft(); k++) {
+    const dt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - k, 1)), key = `${MON[dt.getUTCMonth()]}-${dt.getUTCFullYear()}`;
+    if (st.seen[key] && k > 0) continue;
+    const u = `https://support.sap.com/en/my-support/knowledge-base/security-notes-news/${key}.html`;
+    let html; try { html = await getText(u, UAH); } catch { continue; }
+    const rows = [...html.matchAll(/<tr[\s\S]*?<\/tr>/g)].map(m => strip(m[0]));
+    const d = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), 8)).toISOString().slice(0, 10);
+    for (const r of rows) for (const cve of new Set(r.match(/CVE-\d{4}-\d+/g) ?? [])) { addRef(cve, { s: 'sap', id: (r.match(/\b(\d{7})\b/) ?? [])[1] ? 'SAP-Hinweis ' + r.match(/\b(\d{7})\b/)[1] : 'SAP Patch Day', u, sev: PRIO(r), d }); n++; }
+    st.seen[key] = d;
+  }
+  stat.sap = `${n} Verweise`;
+} catch (e) { stat.sap = 'Fehler: ' + e.message; }
+
+// r) Oracle: Zuordnung CVE -> Patch-Update (1× täglich)
+try {
+  const st = S('oracle');
+  if (st.day !== todayIso) {
+    const html = await getText('https://www.oracle.com/security-alerts/public-vuln-to-advisory-mapping.html', UAH);
+    let n = 0;
+    for (const m of html.matchAll(/<tr[\s\S]*?<\/tr>/g)) {
+      const row = m[0], cve = (row.match(/CVE-\d{4}-\d+/) ?? [])[0]; if (!cve || !items.has(cve)) continue;
+      const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(c => c[1]);
+      const adv = cells.at(-1) ?? '', href = (adv.match(/href="([^"]+)"/) ?? [])[1];
+      const u = href ? new URL(href, 'https://www.oracle.com/security-alerts/').href : 'https://www.oracle.com/security-alerts/';
+      addRef(cve, { s: 'oracle', id: strip(adv).trim().slice(0, 80), u, pn: [strip(cells[1] ?? '').trim().slice(0, 80)].filter(Boolean), d: todayIso }); n++;
+    }
+    st.day = todayIso; stat.oracle = `${n} Verweise`;
+  } else stat.oracle = 'heute schon geladen';
+} catch (e) { stat.oracle = 'Fehler: ' + e.message; }
+
+// s) Samsung Mobile Security (monatliche SMR): CVE -> Monatsupdate
+try {
+  const st = S('samsung');
+  if (st.day !== todayIso) {
+    let n = 0;
+    for (const y of [now.getUTCFullYear() - 1, now.getUTCFullYear()]) {
+      const u = `https://security.samsungmobile.com/securityUpdate.smsb?year=${y}`;
+      const txt = strip(await getText(u, UAH));
+      const parts = txt.split(/(?=SMR[ -](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ -]\d{4})/i);
+      for (const p of parts) {
+        const h = p.match(/^SMR[ -](\w{3})[a-z]*[ -](\d{4})/i); if (!h) continue;
+        const d = isoOf(`1 ${h[1]} ${h[2]} UTC`); if (!d || d < ago.slice(0, 8) + '01') continue;
+        for (const cve of new Set(p.match(/CVE-\d{4}-\d+/g) ?? [])) { addRef(cve, { s: 'samsung', id: `SMR ${h[1]} ${h[2]}`, u, d }); n++; }
+      }
+    }
+    st.day = todayIso; stat.samsung = `${n} Verweise`;
+  } else stat.samsung = 'heute schon geladen';
+} catch (e) { stat.samsung = 'Fehler: ' + e.message; }
+
+// t) FRITZ! (AVM): Sicherheitsinformationen zu FRITZ!OS-Updates -> eigene Meldung für FRITZ!Box
+try {
+  const html = await getText('https://fritz.com/pages/sicherheitsinformationen-zu-updates', UAH).catch(() => getText('https://fritz.com/en/pages/security-information-about-updates', UAH));
+  const txt = strip(html); let created = 0;
+  for (const m of txt.matchAll(/(\d{2})\.(\d{2})\.(\d{4})[^]{0,400}?FRITZ!OS\s*(\d+\.\d+)/g)) {
+    const d = `${m[3]}-${m[2]}-${m[1]}`; if (d < ago || d > todayIso) continue;
+    const id = `FRITZOS-${m[4]}`; if (items.has(id)) continue;
+    const it = { id, src: 'avm', level: 3, base: 3, cvss: null, date: d, vendor: 'AVM', product: 'FRITZ!Box', title: `FRITZ!OS ${m[4]}: Sicherheitsverbesserungen`, desc: '',
+      exploited: false, ransomware: false, due: null, cwes: [], links: ['https://fritz.com/pages/sicherheitsinformationen-zu-updates'], aff: ['FRITZ!Box'], ver: [['FRITZ!OS', '', '<', m[4]]] };
+    it.products = matchItem(it); if (!it.products.length) it.products = ['fritzbox'];
+    put(it); created++;
+  }
+  stat.avm = `${created} neu`;
+} catch (e) { stat.avm = 'Fehler: ' + e.message; }
+
+// u) Weitere Hersteller über die CSAF-Suche (falls angeboten): Juniper, Broadcom/VMware, Atlassian, GitLab
+for (const dom of ['juniper.net', 'broadcom.com', 'atlassian.com', 'gitlab.com']) {
+  const name = 'csaf-' + dom.split('.')[0];
+  if (!timeLeft()) break;
+  let found = null;
+  for (const u of [`https://${dom}/.well-known/csaf/provider-metadata.json`, `https://www.${dom}/.well-known/csaf/provider-metadata.json`, `https://csaf.data.security.${dom}/.well-known/csaf/provider-metadata.json`]) {
+    try { const r = await fetch(u, { signal: AbortSignal.timeout(15000) }); if (r.ok && /json/.test(r.headers.get('content-type') ?? '')) { found = u; break; } } catch { /* */ }
+  }
+  if (!found) { stat[name] = 'kein CSAF-Angebot'; continue; }
+  try { stat[name] = await csafSource(name, found); } catch (e) { stat[name] = 'Fehler: ' + e.message; }
+}
+
+// v) Zero Day Initiative (veröffentlichte Advisories, RSS): Verweis je CVE
+try {
+  let n = 0;
+  for (const y of [now.getUTCFullYear() - 1, now.getUTCFullYear()]) for (const it of rssItems(await getText(`https://www.zerodayinitiative.com/rss/published/${y}/`, UAH))) {
+    const d = isoOf(it.date); if (!d || d < ago) continue;
+    const id = (it.title.match(/ZDI-\d{2}-\d+/) ?? [])[0]; if (!id) continue;
+    for (const cve of new Set(`${it.desc} ${it.raw}`.match(/CVE-\d{4}-\d+/g) ?? [])) { addRef(cve, { s: 'zdi', id, u: it.link.replace(/^http:/, 'https:'), d }); n++; }
+  }
+  stat.zdi = `${n} Verweise`;
+} catch (e) { stat.zdi = 'Fehler: ' + e.message; }
+
+// w) CERT/CC Vulnerability Notes (Atom)
+try {
+  let n = 0, xml = null;
+  for (const u of ['https://kb.cert.org/vuls/atomfeed/', 'https://www.kb.cert.org/vulfeed']) { try { xml = await getText(u, UAH); break; } catch { /* */ } }
+  if (!xml) throw new Error('Feed nicht erreichbar');
+  for (const it of rssItems(xml)) {
+    const d = isoOf(it.date); if (d && d < ago) continue;
+    const id = (it.link.match(/\/vuls\/id\/(\d+)/) ?? [])[1]; if (!id) continue;
+    for (const cve of new Set(`${it.title} ${it.desc}`.match(/CVE-\d{4}-\d+/g) ?? [])) { addRef(cve, { s: 'certcc', id: 'VU#' + id, u: `https://kb.cert.org/vuls/id/${id}`, d: d || todayIso }); n++; }
+  }
+  stat.certcc = `${n} Verweise`;
+} catch (e) { stat.certcc = 'Fehler: ' + e.message; }
+
+// x) VulnCheck KEV (optional, braucht kostenlosen Schlüssel VULNCHECK_TOKEN; Quellenangabe Pflicht)
+if (process.env.VULNCHECK_TOKEN) {
+  try {
+    const st = S('vulncheck');
+    if (st.day !== todayIso) {
+      const hdr = { headers: { Accept: 'application/json', Authorization: `Bearer ${process.env.VULNCHECK_TOKEN}` } };
+      let n = 0, cursor = null;
+      for (let page = 0; page < 40 && timeLeft(); page++) {
+        const j = JSON.parse(await getText(`https://api.vulncheck.com/v3/index/vulncheck-kev?limit=500${cursor ? '&cursor=' + encodeURIComponent(cursor) : '&start_cursor=true'}`, hdr));
+        for (const v of j.data ?? []) {
+          const d = String(v.date_added ?? '').slice(0, 10);
+          for (const cve of v.cve ?? []) { addRef(cve, { s: 'vulncheck', id: cve, u: `https://vulncheck.com/browse/cve/${cve}`, ex: true, d: d && d >= ago ? d : todayIso }); n++; if (d >= ago) forceCves.add(cve); }
+        }
+        cursor = j._meta?.next_cursor; if (!cursor) break;
+      }
+      st.day = todayIso; stat.vulncheck = `${n} ausgenutzte Lücken`;
+    } else stat.vulncheck = 'heute schon geladen';
+  } catch (e) { stat.vulncheck = 'Fehler: ' + e.message; }
+} else stat.vulncheck = 'aus (kein Schlüssel)';
+
+// ---- Betrug & Phishing: Verbraucherzentrale (Phishing-Radar über Mastodon) + Watchlist Internet
+// Nur Titel/Marke, Datum und Link – keine Texte.
+try {
+  const BRANDS = { 'paypal.com': /paypal/i, 'amazon.com': /amazon/i, 'sparkasse.de': /sparkasse/i, 'volksbank.de': /volksbank|raiffeisen|vr[- ]?bank/i, 'ing.de': /\bING\b|ing-diba/, 'dkb.de': /\bDKB\b/, 'commerzbank.de': /commerzbank/i, 'deutsche-bank.de': /deutsche bank/i, 'postbank.de': /postbank/i, 'comdirect.de': /comdirect/i, 'n26.com': /\bN26\b/, 'dhl.de': /\bDHL\b/, 'hermesworld.com': /hermes/i, 'dpd.de': /\bDPD\b/, 'telekom.de': /telekom|t-online/i, 'vodafone.de': /vodafone/i, '1und1.de': /1\s?&\s?1|1und1/i, 'o2online.de': /\bo2\b/i, 'netflix.com': /netflix/i, 'apple.com': /apple|icloud/i, 'microsoft.com': /microsoft|outlook|office ?365/i, 'google.com': /google|gmail/i, 'facebook.com': /facebook|meta\b/i, 'instagram.com': /instagram/i, 'whatsapp.com': /whatsapp/i, 'ebay.com': /\bebay\b/i, 'spotify.com': /spotify/i, 'gmx.net': /\bGMX\b/, 'web.de': /web\.de/i, 'elster.de': /elster|finanzamt/i, 'adac.de': /\bADAC\b/, 'mastercard.com': /mastercard/i, 'visa.com': /\bvisa\b/i };
+  const NAME = { 'paypal.com': 'PayPal', 'amazon.com': 'Amazon', 'sparkasse.de': 'Sparkasse', 'volksbank.de': 'Volksbank', 'ing.de': 'ING', 'dkb.de': 'DKB', 'commerzbank.de': 'Commerzbank', 'deutsche-bank.de': 'Deutsche Bank', 'postbank.de': 'Postbank', 'comdirect.de': 'comdirect', 'n26.com': 'N26', 'dhl.de': 'DHL', 'hermesworld.com': 'Hermes', 'dpd.de': 'DPD', 'telekom.de': 'Telekom', 'vodafone.de': 'Vodafone', '1und1.de': '1&1', 'o2online.de': 'O2', 'netflix.com': 'Netflix', 'apple.com': 'Apple', 'microsoft.com': 'Microsoft', 'google.com': 'Google', 'facebook.com': 'Facebook', 'instagram.com': 'Instagram', 'whatsapp.com': 'WhatsApp', 'ebay.com': 'eBay', 'spotify.com': 'Spotify', 'gmx.net': 'GMX', 'web.de': 'WEB.DE', 'elster.de': 'ELSTER / Finanzamt', 'adac.de': 'ADAC', 'mastercard.com': 'Mastercard', 'visa.com': 'Visa' };
+  const old = (await readData('scams.json', null))?.items ?? [];
+  const byId = new Map(old.filter(x => x.d >= new Date(now - 180 * DAY).toISOString().slice(0, 10)).map(x => [x.id, x]));
+  const brandsOf = t => Object.entries(BRANDS).filter(([, rx]) => rx.test(t)).map(([k]) => k).slice(0, 3);
+  let vz = 0, wl = 0;
+  try {
+    for (const it of rssItems(await getText('https://verbraucherzentrale.social/@phishing_radar.rss', UAH))) {
+      const text = `${it.title} ${it.desc}`, br = brandsOf(text), d = isoOf(it.date) || todayIso;
+      const kind = /sms|smishing/i.test(text) ? 'SMS' : /qr/i.test(text) ? 'QR-Code' : /anruf|telefon/i.test(text) ? 'Anruf' : 'E-Mail';
+      const id = 'vz:' + (it.link.match(/\/(\d+)$/) ?? [, it.link])[1];
+      byId.set(id, { id, src: 'vz', d, u: it.link, b: br, k: kind, t: br.length ? `Phishing-${kind === 'E-Mail' ? 'Mail' : kind} im Namen von ${br.map(b => NAME[b]).join(', ')}` : `Phishing-${kind === 'E-Mail' ? 'Mail' : kind} im Umlauf` }); vz++;
+    }
+  } catch (e) { stat.phishing = 'VZ-Fehler: ' + e.message; }
+  try {
+    let xml = null;
+    for (const u of ['https://www.watchlist-internet.at/rss/', 'https://www.watchlist-internet.at/feed/', 'https://www.watchlist-internet.at/index.xml']) { try { xml = await getText(u, UAH); if (/<(rss|feed)/.test(xml)) break; xml = null; } catch { /* */ } }
+    if (xml) for (const it of rssItems(xml)) {
+      const d = isoOf(it.date) || todayIso, id = 'wl:' + it.link.replace(/^https?:\/\/[^/]+/, '').replace(/\/$/, '');
+      byId.set(id, { id, src: 'wl', d, u: it.link, b: brandsOf(it.title), k: /shop/i.test(it.title) ? 'Fake-Shop' : 'Betrug', t: clean(it.title, 120) }); wl++;
+    }
+  } catch { /* */ }
+  const out = [...byId.values()].sort((a, b) => b.d.localeCompare(a.d)).slice(0, 400);
+  await writeData('scams.json', { generated: now.toISOString(), names: NAME, items: out });
+  stat.betrug = `${vz} Phishing-Radar, ${wl} Watchlist Internet, gesamt ${out.length}`;
+} catch (e) { stat.betrug = 'Fehler: ' + e.message; }
+
 // Ausgenutzte, noch unbekannte Lücken aus der CVE-Liste holen
 {
   let created = 0;
@@ -847,7 +1027,7 @@ try {
     const ms = refs.find(r => r.s === 'msrc');
     if (ms?.pn?.length) it.aff = [...new Set([...(it.aff ?? []), ...ms.pn])].slice(0, 25);
     // Bestätigte Angriffe laut Hersteller oder ENISA -> „Sofort handeln“
-    const exr = ['msrc', 'apple', 'chrome', 'paloalto', 'fortinet', 'euvd'].map(k => refs.find(r => r.s === k && r.ex)).find(Boolean);
+    const exr = ['msrc', 'apple', 'chrome', 'paloalto', 'fortinet', 'adobe', 'euvd', 'vulncheck'].map(k => refs.find(r => r.s === k && r.ex)).find(Boolean);
     if (exr && it.level !== 1) { it.level = 1; it.exploited = true; it.why = exr.s; }
     if (EX_WHY.includes(it.why) && !exr) { it.level = baseLevel(it); it.exploited = false; delete it.why; }
   }

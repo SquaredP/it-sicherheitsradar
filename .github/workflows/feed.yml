@@ -24,6 +24,7 @@ jobs:
       - run: node scripts/build-feed.mjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VULNCHECK_TOKEN: ${{ secrets.VULNCHECK_TOKEN }}
           DATA_DIR: out
       - name: Daten veröffentlichen (Branch data, ohne Verlauf)
         run: |
