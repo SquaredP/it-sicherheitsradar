@@ -256,3 +256,7 @@ main{overflow-x:hidden}
 #ptr.spin{opacity:1;transform:translateY(64px)}#ptr.spin svg{stroke:var(--accent);animation:ptrspin .8s linear infinite}
 @keyframes ptrspin{to{transform:rotate(360deg)}}
 @media (display-mode: standalone){ html,body{overscroll-behavior-y:contain} }
+
+.sec span .sort{font-size:inherit;color:var(--accent)}
+.sec{gap:10px;flex-wrap:wrap}
+.sec span .sort.on{font-weight:800;color:var(--ink);text-decoration:underline;text-underline-offset:3px}

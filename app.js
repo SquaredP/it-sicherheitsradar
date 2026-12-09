@@ -23,7 +23,7 @@ const state = {
   all: { level: 0, days: 30, q: '', limit: 40, st: 0, kind: 0 },
   homeDays: 30, appsCtx: 'alle', appsQ: '',
   acc: new Set(store.get('acc', [])), breaches: null, accQ: '', pw: null,
-  expert: store.get('expert', false), homeAll: false, homeSort: store.get('homeSort', 'crit'),
+  expert: store.get('expert', false), homeAll: false, homeSort: store.get('homeSort', 'crit'), allSort: store.get('allSort', 'date'),
   ver: store.get('ver', {}), prodRx: new Map(), showNo: false, wiz: null,
   ack: new Set([...store.get('ack', []).filter(k => !k.includes('|')), ...store.get('bSeen', []).map(n => 'b:' + n)]), pin: new Set(store.get('pin', []).filter(k => !k.includes('|'))), showAck: false, confirm: null,
 };
@@ -427,14 +427,18 @@ function viewAll() {
   const bOk = b => (!a.level || bLevel(b) === a.level) && b.ad >= (from || new Date(Date.now() - 365 * DAY).toISOString().slice(0, 10)) &&
     (a.st === 0 || (a.st === 1 && !state.ack.has(bk(b))) || (a.st === 2 && state.pin.has(bk(b))) || (a.st === 3 && state.ack.has(bk(b)))) &&
     (!q || `${b.t} ${b.dom} datenleck`.toLowerCase().includes(q));
-  const bs = a.kind === 1 || !state.breaches ? [] : state.breaches.filter(bOk);
+  const bsAll = state.breaches ? state.breaches.filter(bOk) : [];
+  const bs = a.kind === 1 ? [] : bsAll;
   const vs = a.kind === 2 ? [] : items;
-  const list = [...entries(vs, false, 'a' + a.st), ...bs.map(bEntry)].sort((x, y) => y.date.localeCompare(x.date) || x.level - y.level);
+  const kLink = (v, n, label) => n ? `<button class="linkbtn sort${a.kind === v ? ' on' : ''}" data-act="kind" data-v="${v}" aria-pressed="${a.kind === v}">${n} ${label}</button>` : '';
+  const list = [...entries(vs, false, 'a' + a.st), ...bs.map(bEntry)].sort(state.allSort === 'crit'
+    ? (x, y) => x.level - y.level || y.date.localeCompare(x.date)
+    : (x, y) => y.date.localeCompare(x.date) || x.level - y.level);
   const chip = (k, v, label) => `<button class="chip" data-act="all" data-k="${k}" data-v="${v}" aria-pressed="${a[k] === v}">${label}</button>`;
   return `<input class="search" id="q" type="search" placeholder="Produkt, Dienst, CVE suchen" value="${esc(a.q)}" aria-label="Meldungen durchsuchen">
     <div class="filters">${fsel('kind', 'Art', [[0, 'Alle'], [1, 'Schwachstellen'], [2, 'Datenlecks']])}${fsel('level', 'Stufe', [[0, 'Alle'], [1, 'Sofort'], [2, 'Zeitnah'], [3, 'Im Blick']])}${fsel('days', 'Zeitraum', [[7, '7 Tage'], [30, '30 Tage'], [90, '90 Tage'], [0, '12 Monate']])}${fsel('st', 'Status', [[0, 'Alle'], [1, 'Offen'], [2, `Angeheftet (${state.pin.size})`], [3, `Erledigt (${state.ack.size})`]])}</div>
     ${a.level || a.days !== 30 || a.st || a.kind ? '<button class="linkbtn" data-act="fReset">Filter zurücksetzen</button>' : ''}
-    <div class="sec"><h2>${list.length} ${list.length === 1 ? 'Meldung' : 'Meldungen'}</h2><span>${[vs.length ? `${vs.length} Schwachstellen` : '', bs.length ? `${bs.length} Datenlecks` : ''].filter(Boolean).join(' · ')}</span></div>
+    <div class="sec"><h2>${list.length} ${list.length === 1 ? 'Meldung' : 'Meldungen'}</h2><span>${[kLink(1, items.length, 'Schwachstellen'), kLink(2, bsAll.length, 'Datenlecks')].filter(Boolean).join(' · ')} · <button class="linkbtn sort" data-act="allSort">${state.allSort === 'crit' ? 'Nach Datum' : 'Nach Dringlichkeit'}</button></span></div>
     <div id="list" class="list">${list.slice(0, a.limit).map(cardHtml).join('') || '<p class="empty">Nichts gefunden.</p>'}</div>
     ${list.length > a.limit ? '<button class="btn ghost wide" data-act="allMore">Mehr laden</button>' : ''}`;
 }
@@ -462,6 +466,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '1.3', d: '2026-12-09', n: ['„Lücken“: Sortierung nach Datum oder Dringlichkeit', 'Tipp auf „x Schwachstellen“ bzw. „x Datenlecks“ filtert direkt danach'] },
   { v: '1.2', d: '2026-12-09', n: ['Nach unten ziehen lädt die Daten neu – auch in der Homescreen-App'] },
   { v: '1.1', d: '2026-12-09', n: ['„Für mich“ lässt sich nach Dringlichkeit oder nach Datum sortieren (Link neben „Zu tun“)', 'Info zeigt, ob die anonyme Statistik aktiv oder blockiert ist'] },
   { v: '1.0.2', d: '2026-12-09', n: ['Behoben: „Invalid Date“ bei einzelnen Lücken in Sammelmeldungen'] },
@@ -847,6 +852,8 @@ document.addEventListener('click', e => {
   if (act === 'showAck') state.showAck = !state.showAck;
   if (act === 'showNo') state.showNo = !state.showNo;
   if (act === 'homeAll') state.homeAll = !state.homeAll;
+  if (act === 'allSort') { state.allSort = state.allSort === 'crit' ? 'date' : 'crit'; store.set('allSort', state.allSort); state.all.limit = 40; }
+  if (act === 'kind') { state.all.kind = state.all.kind === +b.dataset.v ? 0 : +b.dataset.v; state.all.limit = 40; }
   if (act === 'homeSort') { state.homeSort = state.homeSort === 'date' ? 'crit' : 'date'; store.set('homeSort', state.homeSort); }
   if (act === 'expert') { state.expert = !state.expert; store.set('expert', state.expert); }
   if (act === 'hintX') { store.set('hint_' + b.dataset.h, 99); }
