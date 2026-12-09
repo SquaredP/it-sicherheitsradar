@@ -21,7 +21,7 @@ const state = {
   kw: store.get('kw', []),
   lastVisit: store.get('lastVisit', null),
   all: { level: 0, days: 30, q: '', limit: 40, st: 0, kind: 0 },
-  homeDays: 30, trMine: store.get('trMine', false), trBy: store.get('trBy', 'level'), trSel: null, appsCtx: 'alle', appsQ: '', grpOpen: new Set(), verOpen: null,
+  homeDays: 30, srcSort: store.get('srcSort', 'thema'), trMine: store.get('trMine', false), trBy: store.get('trBy', 'level'), trSel: null, appsCtx: 'alle', appsQ: '', grpOpen: new Set(), verOpen: null,
   acc: new Set(store.get('acc', [])), breaches: null, accQ: '', pw: null,
   expert: store.get('expert', false), homeAll: false, homeSort: store.get('homeSort', 'crit'), allSort: store.get('allSort', 'date'),
   ver: store.get('ver', {}), prodRx: new Map(), showNo: false, wiz: null,
@@ -436,10 +436,22 @@ const SOURCES = [
     ['vz', 'Phishing-Radar der Verbraucherzentrale', 'https://www.verbraucherzentrale.de/phishing-radar', 'nur Marke, Datum und Link'],
     ['wl', 'Watchlist Internet', 'https://www.watchlist-internet.at/', 'nur Titel und Link']]],
 ];
+// Lizenzgruppe je Quelle (für die Sortierung „Nach Lizenz“)
+const SRC_LIC = { kev: 0, vulnrichment: 0, icsa: 0, nvd: 0,
+  cve: 3, epss: 3, vulncheck: 3, bsi: 3,
+  exploitdb: 1, metasploit: 1, nuclei: 1, android: 1, mozilla: 1, redhat: 1, ubuntu: 1, ghsa: 1, certeu: 1, hibp: 1 };
+const LIC_NAME = ['Gemeinfrei (CC0, US-Behörden)', 'Offene Lizenz (CC BY, CC BY-SA, MIT, BSD, MPL, GPL)', 'Keine Lizenz veröffentlicht – nur Fakten und Link', 'Eigene Nutzungsbedingungen'];
+function srcGroups() {
+  const all = SOURCES.flatMap(([, l]) => l), az = (a, b) => a[1].localeCompare(b[1], 'de');
+  if (state.srcSort === 'az') return [['Alle Quellen von A bis Z', [...all].sort(az)]];
+  if (state.srcSort === 'lizenz') return LIC_NAME.map((n, i) => [n, all.filter(x => (SRC_LIC[x[0]] ?? 2) === i).sort(az)]).filter(g => g[1].length);
+  return SOURCES.map(([g, l]) => [g, [...l].sort(az)]);
+}
 function sourcesBox() {
   const row = ([k, n, u, l, fixed]) => `<label class="row src"><span>${ext(esc(n), u)}<small>${esc(l)}</small></span>${fixed ? '<small class="fixed">immer an</small>' : `<input type="checkbox" data-src="${k}" ${SRC_OFF.has(k) ? '' : 'checked'} aria-label="${esc(n)} verwenden">`}</label>`;
   return `<section class="box"><h2>Datenquellen</h2><p>Schalte Quellen ab, denen du nicht folgen willst. Meldungen, Einstufungen und Verweise daraus verschwinden dann – nur auf diesem Gerät.${SRC_OFF.size ? ` <b>${SRC_OFF.size} abgeschaltet.</b> <button class="linkbtn" data-act="srcAll">Alle wieder an</button>` : ''}</p></section>
-    ${SOURCES.map(([g, list]) => `<details class="grp" data-grp="src-${g}"${state.grpOpen.has('src-' + g) ? ' open' : ''}><summary><h3>${g}</h3><span class="cnt0">${list.filter(x => !x[4] && SRC_OFF.has(x[0])).length ? `${list.filter(x => !x[4] && SRC_OFF.has(x[0])).length} aus` : list.length}</span></summary>${list.map(row).join('')}</details>`).join('')}
+    <div class="chips">${[['thema', 'Nach Thema'], ['lizenz', 'Nach Lizenz'], ['az', 'A bis Z']].map(([v, l]) => `<button class="chip" data-act="srcSort" data-v="${v}" aria-pressed="${state.srcSort === v}">${l}</button>`).join('')}</div>
+    ${srcGroups().map(([g, list]) => `<details class="grp" data-grp="src-${g}"${state.grpOpen.has('src-' + g) ? ' open' : ''}><summary><h3>${g}</h3><span class="cnt0">${list.filter(x => !x[4] && SRC_OFF.has(x[0])).length ? `${list.filter(x => !x[4] && SRC_OFF.has(x[0])).length} aus` : list.length}</span></summary>${list.map(row).join('')}</details>`).join('')}
     <p class="note">CVE® ist eine Marke der MITRE Corporation. Keine Billigung durch CISA, DHS, NVD oder die genannten Stellen. Datenlecks: Have I Been Pwned (CC BY 4.0). Ausgenutzte Lücken zusätzlich nach VulnCheck KEV.</p>`;
 }
 const DC = { 'Email addresses': 'E-Mail-Adressen', Passwords: 'Passwörter', Names: 'Namen', Usernames: 'Benutzernamen', 'Phone numbers': 'Telefonnummern', 'Physical addresses': 'Anschriften', 'Dates of birth': 'Geburtsdaten', 'IP addresses': 'IP-Adressen', Genders: 'Geschlecht', 'Credit cards': 'Kreditkartendaten', 'Partial credit card data': 'Teile von Kreditkartendaten', 'Bank account numbers': 'Kontonummern', 'Password hints': 'Passwort-Hinweise', 'Security questions and answers': 'Sicherheitsfragen', 'Geographic locations': 'Standorte', 'Job titles': 'Berufsbezeichnungen', Employers: 'Arbeitgeber', 'Social media profiles': 'Social-Media-Profile', 'Website activity': 'Aktivitäten auf der Website', Purchases: 'Einkäufe', 'Device information': 'Geräteinformationen', 'Government issued IDs': 'Ausweisdaten', 'Auth tokens': 'Anmelde-Tokens', 'Private messages': 'Private Nachrichten', 'Spoken languages': 'Sprachen', 'Time zones': 'Zeitzonen', 'Avatars': 'Profilbilder', 'Salutations': 'Anreden', 'Account balances': 'Kontostände', 'Income levels': 'Einkommen', 'Payment histories': 'Zahlungsverläufe', 'Browser user agent details': 'Browser-Angaben', 'Social security numbers': 'Sozialversicherungsnummern', 'Marital statuses': 'Familienstand', 'Nationalities': 'Staatsangehörigkeit', 'Education levels': 'Bildungsabschluss', 'Forum posts': 'Forenbeiträge', 'Customer interactions': 'Kundenkontakte', 'Support tickets': 'Support-Anfragen', 'Chat logs': 'Chatverläufe', 'Licence plates': 'Kennzeichen', 'Vehicle details': 'Fahrzeugdaten', 'Health insurance information': 'Krankenversicherungsdaten', 'Email messages': 'E-Mails', 'Historical passwords': 'Frühere Passwörter', 'Usernames ': 'Benutzernamen' };
@@ -633,7 +645,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
-  { v: '2.0', d: '2026-12-09', n: ['Betrugswarnungen: Phishing-Radar der Verbraucherzentrale und Watchlist Internet – in „Für mich“, wenn es um deine Konten geht, und unter „Lücken“ (Art „Betrug“)', 'Konten: Banken, Paketdienste und Mobilfunk für passende Phishing-Warnungen', 'Neue Quellen: Adobe, SAP, Oracle, Samsung, FRITZ!, Zero Day Initiative, CERT/CC, weitere Hersteller über CSAF und optional VulnCheck KEV', 'Info → Datenquellen: jede Quelle einzeln abschaltbar'] },
+  { v: '2.0', d: '2026-12-09', n: ['Betrugswarnungen: Phishing-Radar der Verbraucherzentrale und Watchlist Internet – in „Für mich“, wenn es um deine Konten geht, und unter „Lücken“ (Art „Betrug“)', 'Konten: Banken, Paketdienste und Mobilfunk für passende Phishing-Warnungen', 'Neue Quellen: Adobe, SAP, Oracle, Samsung, FRITZ!, Zero Day Initiative, CERT/CC, weitere Hersteller über CSAF und optional VulnCheck KEV', 'Info → Datenquellen: jede Quelle einzeln abschaltbar, sortierbar nach Thema, Lizenz oder A bis Z (innerhalb der Gruppen alphabetisch)'] },
   { v: '1.9', d: '2026-12-09', n: ['Ruhigeres Farbschema in Grün, passend zum Logo; Warnstufen-Farben bleiben', 'Detailansicht entschlackt: kurze Zusammenfassung oben, „Was soll ich tun?“ direkt darunter, weitere Quellen aufklappbar', 'Kürzere Produktnamen in Titeln (ohne Versionsangaben und Wiederholungen)'] },
   { v: '1.8', d: '2026-12-09', n: ['„Meins“ neu geordnet: Privat, Beruflich und Konten – jeweils deine Auswahl, die 10 beliebtesten und alle von A bis Z', 'Konten werden wie Geräte und Apps per Schalter gewählt', 'Einrichtung zeigt die vier Schritte als Fortschrittsleiste; „Überspringen“ in jedem Schritt', 'In jeder Meldung: Produkt oder Hersteller mit einem Tipp zu „Meins“ hinzufügen'] },
   { v: '1.7', d: '2026-12-09', n: ['Neue Quellen: Apple, Google Chrome, Palo Alto Networks, Fortinet, Ivanti, CISA ICS-Advisories (Industrie, Medizingeräte) und NCSC-NL', 'Bestätigt Apple, Google, Palo Alto Networks oder Fortinet einen Angriff, steht die Lücke sofort unter „Sofort handeln“ – oft bevor sie im CISA-Katalog steht', 'Chrome-Lücken werden jetzt auch ohne CVSS-Wert gemeldet'] },
@@ -1273,6 +1285,7 @@ document.addEventListener('click', e => {
   if (act === 'allMore') state.all.limit += 40;
   if (act === 'all') { state.all[b.dataset.k] = +b.dataset.v; state.all.limit = 40; }
   if (act === 'ctx') state.appsCtx = b.dataset.v;
+  if (act === 'srcSort') { state.srcSort = b.dataset.v; store.set('srcSort', state.srcSort); }
   if (act === 'srcAll') { SRC_OFF.clear(); store.set('srcOff', []); applySources(); }
   if (act === 'addProd' || act === 'addKw') {
     if (act === 'addProd') { state.sel.add(b.dataset.pid); saveSel(); } else { state.kw.push(b.dataset.k); saveSel(); }
