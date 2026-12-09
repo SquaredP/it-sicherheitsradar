@@ -573,6 +573,7 @@ function render() {
   b.hidden = !n; b.textContent = n;
 }
 function route() {
+  if (!state.feed) return; // noch am Laden – load() ruft route() danach auf
   const h = decodeURIComponent(location.hash.slice(1));
   const sheet = $('#sheet');
   let html = null;

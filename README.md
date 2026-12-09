@@ -9,7 +9,7 @@ zugeschnitten auf die Produkte, die man nutzt oder betreibt, und in verständlic
 |---|---|
 | `index.html`, `app.css`, `app.js` | Oberfläche (reines Frontend, keine Abhängigkeiten) |
 | `data/catalog.json` | Produktkatalog mit Zuordnungsregeln (Hersteller/Produkt als Regex) und Update-Hinweisen |
-| `data/feed.json` | Aufbereitete Meldungen, wird automatisch erzeugt |
+| Branch `data` | Aufbereitete Meldungen (feed.json, feed-dev.json, d/NN.json) – jeder Lauf ersetzt ihn ohne Verlauf |
 | `scripts/build-feed.mjs` | Holt die Quellen, ordnet Produkte zu, schreibt den Feed (`node scripts/build-feed.mjs`) |
 | `.github/workflows/feed.yml` | Aktualisiert den Feed alle 30 Minuten |
 
