@@ -354,6 +354,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '0.9.1', d: '2026-12-09', n: ['Anonyme Nutzungsstatistik mit Cloudflare Web Analytics (ohne Cookies, abschaltbar unter Info → Datenschutz; „Do Not Track“ wird beachtet)', 'Neues App-Symbol im Stil der anderen Radare'] },
   { v: '0.9', d: '2026-12-09', n: ['Neuer Bereich „Konten“: Dienste auswählen und bekannte Datenlecks sehen – ohne E-Mail-Adresse', 'Passwort-Check: prüft, ob ein Passwort in Datenlecks auftaucht; das Passwort verlässt das Gerät nicht', 'Kennzeichen „Angriffscode öffentlich“ (Exploit-DB); solche Lücken werden mindestens als „Zeitnah aktualisieren“ eingestuft', 'Datenlecks bei deinen Diensten erscheinen auch in „Für mich“'] },
   { v: '0.8.1', d: '2026-12-09', n: ['Automatische Aktualisierung: neue Daten alle 5 Minuten und beim Zurückkehren in die App, ohne Neuladen; Hinweis bei neuen Meldungen für dich', 'Neue App-Versionen werden automatisch geladen, sobald du die App gerade nicht benutzt'] },
   { v: '0.8', d: '2026-12-09', n: ['Tablet und Desktop: Karten in mehreren Spalten, Navigation oben, Details als Seitenleiste neben der Liste', 'Ohne Wischen: ✓ und 📌 direkt auf jeder Karte, Tastenkürzel E, P, J/K, Esc und /'] },
@@ -392,7 +393,7 @@ function viewInfo() {
         <li>${ext('GitHub Advisory Database', 'https://github.com/advisories')}: Lücken in Open-Source-Paketen, inkl. behobener Versionen. Lizenz ${ext('CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/')}; Texte gekürzt.</li>
         <li>${ext('Red Hat Security Data', 'https://access.redhat.com/security/data')}: Einstufung und Updates (CC BY 4.0, © Red Hat, Inc.).</li>
         <li>${ext('Microsoft Security Update Guide', 'https://msrc.microsoft.com/update-guide')}: Einstufung, bestätigte Angriffe und KB-Nummern; nur Fakten und Link.</li>
-        <li>${ext('Siemens ProductCERT', 'https://www.siemens.com/cert')} und ${ext('Cisco PSIRT', 'https://sec.cloudapps.cisco.com/security/center/publicationListing.x')}: Kennung, Einstufung und Link zum Original.</li>
+        <li>${ext('Siemens ProductCERT', 'https://www.siemens.com/cert')}: Kennung, Einstufung und Link zum Original.</li>
         <li>${ext('CERT-EU', 'https://cert.europa.eu/publications/security-advisories/')}: Titel und Link (CC BY 4.0, © CERT-EU).</li>
         <li>${ext('CERT.at', 'https://www.cert.at/')}: nur Verweise auf Warnungen.</li>
         <li>${ext('Have I Been Pwned', 'https://haveibeenpwned.com/')}: Datenlecks (CC BY 4.0) und Passwort-Prüfung (nur Prüfwert-Anfang wird gesendet).</li>
@@ -400,7 +401,9 @@ function viewInfo() {
         <li>${ext('BSI / CERT-Bund', 'https://wid.cert-bund.de/')}: nur Verweise auf deutsche Sicherheitsmeldungen und deren Risikostufe. Die Texte selbst werden nicht übernommen.</li>
       </ul></section>
     <section class="box"><h2>Datenschutz</h2>
-      <p>Kein Konto, keine Cookies, keine Werbung, keine Statistik und kein Tracking. Es gibt keinen eigenen Server, der etwas von dir speichert.</p>
+      <p>Kein Konto, keine Cookies, keine Werbung und kein Tracking über Seiten hinweg. Es gibt keinen eigenen Server, der etwas von dir speichert.</p>
+      <p><b>Anonyme Nutzungsstatistik:</b> Um zu sehen, wie viele Menschen die App nutzen, verwenden wir ${ext('Cloudflare Web Analytics', 'https://www.cloudflare.com/web-analytics/')}. Es setzt keine Cookies, legt keine Profile an und erfasst nur Seitenaufrufe, Herkunftsland, Gerätetyp und Ladezeit – ohne deine Produktauswahl oder sonstige Eingaben. Dabei wird deine IP-Adresse von Cloudflare verarbeitet, aber nicht gespeichert (${ext('Datenschutzhinweise von Cloudflare', 'https://www.cloudflare.com/privacypolicy/')}).</p>
+      <div class="markrow"><button class="btn ghost" data-act="stats">${statsOn() ? 'Statistik für dieses Gerät abschalten' : 'Statistik für dieses Gerät erlauben'}</button></div>
       <p>Passwort-Check: Dein Passwort wird nicht gesendet und nicht gespeichert. Nur die ersten 5 Zeichen seines SHA-1-Prüfwerts gehen an Have I Been Pwned (k-Anonymität); verglichen wird lokal.</p>
       <p>Nur in deinem Browser gespeichert, nie gesendet: deine Produktauswahl, eigene Suchbegriffe und wann du zuletzt reingeschaut hast. Löschen geht über die Website-Daten des Browsers.</p>
       <p>Die Seite und alle Meldungen liefert GitHub Pages aus; GitHub führt dabei eigene Zugriffsprotokolle. Deine Auswahl verlässt das Gerät nicht – gefiltert wird im Browser. Externe Links (Hersteller, BSI, CVE) öffnen fremde Seiten mit eigenen Datenschutzregeln.</p></section>
@@ -722,6 +725,7 @@ document.addEventListener('click', e => {
   if (act === 'share') { const it = state.byId.get(decodeURIComponent(location.hash.slice(3))); navigator.share({ title: titleDe(it), text: teaser(it), url: location.href }).catch(() => {}); return; }
   if (act === 'showAck') state.showAck = !state.showAck;
   if (act === 'showNo') state.showNo = !state.showNo;
+  if (act === 'stats') { store.set('noStats', statsOn()); if (statsOn()) loadStats(); else showToast('<span>Statistik abgeschaltet – wirkt ab dem nächsten Öffnen</span>', 4000); }
   if (act === 'accAdd') { state.acc.add(b.dataset.k); store.set('acc', [...state.acc]); state.accQ = ''; }
   if (act === 'accDel') { state.acc.delete(b.dataset.k); store.set('acc', [...state.acc]); }
   if (act === 'bSeen') { const n = b.dataset.n; state.bSeen.has(n) ? state.bSeen.delete(n) : state.bSeen.add(n); store.set('bSeen', [...state.bSeen]); }
@@ -858,6 +862,19 @@ async function load() {
   }).catch(() => {});
   autoRefresh();
 }
+
+// ---- Anonyme Statistik (Cloudflare Web Analytics, ohne Cookies) ------------------
+// Token aus dem Cloudflare-Dashboard (Web Analytics → Site hinzufügen). Leer = aus.
+const CF_TOKEN = '';
+const statsOn = () => !store.get('noStats', false) && navigator.doNotTrack !== '1' && navigator.globalPrivacyControl !== true;
+function loadStats() {
+  if (!CF_TOKEN || !/github\.io$/.test(location.hostname) || document.getElementById('cfwa')) return;
+  const sc = document.createElement('script');
+  sc.id = 'cfwa'; sc.defer = true; sc.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+  sc.setAttribute('data-cf-beacon', JSON.stringify({ token: CF_TOKEN, spa: true }));
+  document.head.append(sc);
+}
+if (statsOn()) loadStats();
 
 // ---- Automatische Aktualisierung ------------------------------------------------
 function setStand() {

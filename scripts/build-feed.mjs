@@ -371,7 +371,7 @@ try {
   stat.redhat = `${n} geprüft${st.backfilled ? '' : ', Nachlauf läuft'}`;
 } catch (e) { stat.redhat = 'Fehler: ' + e.message; }
 
-// c) Hersteller-CSAF (Siemens, Cisco): nur Kennung, Einstufung, Link
+// c) Hersteller-CSAF (Siemens): nur Kennung, Einstufung, Link. Cisco blockiert Abrufe von GitHub (403).
 async function csafSource(name, metaUrl, label) {
   const st = S(name); let n = 0;
   const since = st.since ?? yearAgo.toISOString();
@@ -414,7 +414,7 @@ async function csafSource(name, metaUrl, label) {
   st.since = newest;
   return `${n} Dokumente${urls.length > n ? `, ${urls.length - n} offen` : ''}`;
 }
-for (const [name, url] of [['siemens', 'https://cert-portal.siemens.com/productcert/csaf/provider-metadata.json'], ['cisco', 'https://www.cisco.com/.well-known/csaf/provider-metadata.json']]) {
+for (const [name, url] of [['siemens', 'https://cert-portal.siemens.com/productcert/csaf/provider-metadata.json']]) {
   try { stat[name] = timeLeft() ? await csafSource(name, url) : 'übersprungen (Zeit)'; } catch (e) { stat[name] = 'Fehler: ' + e.message; }
 }
 

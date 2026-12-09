@@ -13,7 +13,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
   3. *Im Blick behalten* – CVSS 7–8,9 (bei wichtigen Unternehmensplattformen auch mittlere Lücken)
 - **Meine Konten** – bekannte Datenlecks bei genutzten Diensten, Passwort-Check (k-Anonymität)
 - Optionale Versionsangabe je Produkt, Erledigt/Anheften (Wischen, Knöpfe, Tastatur), 12 Monate Rückschau
-- Kein Konto, kein Tracking – Auswahl und Markierungen bleiben im Browser
+- Kein Konto, keine Cookies – Auswahl und Markierungen bleiben im Browser; anonyme Statistik per Cloudflare Web Analytics (abschaltbar)
 
 ## Aufbau
 
@@ -43,7 +43,6 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | [CERT.at](https://www.cert.at/) | keine Lizenz veröffentlicht | nur Link |
 | [NVD](https://nvd.nist.gov/) | Public Domain | CVE-Nummern für den Rückblick – *not endorsed or certified by the NVD* |
 
-Geplant: Cisco PSIRT (blockiert Abrufe von GitHub; openVuln-API mit Schlüssel nötig).
 
 ## Mitmachen
 
