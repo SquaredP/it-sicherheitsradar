@@ -514,6 +514,7 @@ function viewInfo() {
     <section class="box"><h2>Datenschutz</h2>
       <p>Kein Konto, keine Cookies, keine Werbung und kein Tracking über Seiten hinweg. Es gibt keinen eigenen Server, der etwas von dir speichert.</p>
       <p><b>Anonyme Nutzungsstatistik:</b> Um zu sehen, wie viele Menschen die App nutzen, verwenden wir ${ext('Cloudflare Web Analytics', 'https://www.cloudflare.com/web-analytics/')}. Es setzt keine Cookies, legt keine Profile an und erfasst nur Seitenaufrufe, Herkunftsland, Gerätetyp und Ladezeit – ohne deine Produktauswahl oder sonstige Eingaben. Dabei wird deine IP-Adresse von Cloudflare verarbeitet, aber nicht gespeichert (${ext('Datenschutzhinweise von Cloudflare', 'https://www.cloudflare.com/privacypolicy/')}).</p>
+      <p class="note">Status auf diesem Gerät: <b>${!/github\.io$/.test(location.hostname) ? 'nur auf der veröffentlichten Seite aktiv' : !statsOn() ? 'abgeschaltet' + (navigator.doNotTrack === '1' || navigator.globalPrivacyControl ? ' (Browser sendet „Do Not Track“)' : '') : cfStatus === 'blockiert' ? 'blockiert – vermutlich durch einen Werbe- oder Tracking-Blocker' : cfStatus}</b></p>
       <div class="markrow"><button class="btn ghost" data-act="stats">${statsOn() ? 'Statistik für dieses Gerät abschalten' : 'Statistik für dieses Gerät erlauben'}</button></div>
       <p>Passwort-Check: Dein Passwort wird nicht gesendet und nicht gespeichert. Nur die ersten 5 Zeichen seines SHA-1-Prüfwerts gehen an Have I Been Pwned (k-Anonymität); verglichen wird lokal.</p>
       <p>Nur in deinem Browser gespeichert, nie gesendet: deine Produktauswahl, eigene Suchbegriffe und wann du zuletzt reingeschaut hast. Löschen geht über die Website-Daten des Browsers.</p>
@@ -985,6 +986,7 @@ async function load() {
 
 // ---- Anonyme Statistik (Cloudflare Web Analytics, ohne Cookies) ------------------
 // Token aus dem Cloudflare-Dashboard (Web Analytics → Site hinzufügen). Leer = aus.
+let cfStatus = 'aus';
 const CF_TOKEN = 'be131d4e5c2b41a2ba36a66d88db312d';
 const statsOn = () => !store.get('noStats', false) && navigator.doNotTrack !== '1' && navigator.globalPrivacyControl !== true;
 function loadStats() {
@@ -992,7 +994,8 @@ function loadStats() {
   const sc = document.createElement('script');
   sc.id = 'cfwa'; sc.defer = true; sc.src = 'https://static.cloudflareinsights.com/beacon.min.js';
   sc.setAttribute('data-cf-beacon', JSON.stringify({ token: CF_TOKEN, spa: true }));
-  document.head.append(sc);
+  sc.onload = () => { cfStatus = 'aktiv'; }; sc.onerror = () => { cfStatus = 'blockiert'; };
+  cfStatus = 'lädt'; document.head.append(sc);
 }
 if (statsOn()) loadStats();
 
