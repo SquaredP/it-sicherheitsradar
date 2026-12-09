@@ -64,8 +64,20 @@ function effectKind(it) {
   if (/overflow|use.after.free|memory corruption|out-of-bounds/.test(d)) return 'mem';
   return 'other';
 }
+// Produktnamen kurz halten: Versionen und „AND …“-Zusätze weg, doppelte zusammenfassen, max. zwei
+function shortProd(p) {
+  const out = [];
+  for (let x of String(p || '').split(/,\s*/)) {
+    x = x.replace(/\s+AND\s+.*$/i, '').replace(/\s+(Version|v)\s*\d.*$/i, '').replace(/\s+\d[\w.\/-]*(\s.*)?$/, '').replace(/\s+\(.*\)$/, '').trim();
+    if (!x) continue;
+    const lx = x.toLowerCase();
+    if (out.some(o => o.toLowerCase().includes(lx) || lx.includes(o.toLowerCase()))) continue;
+    out.push(x);
+  }
+  return out.length > 2 ? out.slice(0, 2).join(', ') + ' u. a.' : out.join(', ');
+}
 function displayName(it) {
-  let v = it.vendor || '', p = (it.product || '').replace(/^multiple products$/i, 'mehrere Produkte');
+  let v = it.vendor || '', p = shortProd((it.product || '').replace(/^multiple products$/i, 'mehrere Produkte'));
   if (v && p.toLowerCase().startsWith(v.toLowerCase())) v = '';
   const n = [v, p].filter(Boolean).join(' ');
   return n || it.title || it.id;
@@ -496,6 +508,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '1.9', d: '2026-12-09', n: ['Ruhigeres Farbschema in Grün, passend zum Logo; Warnstufen-Farben bleiben', 'Detailansicht entschlackt: kurze Zusammenfassung oben, „Was soll ich tun?“ direkt darunter, weitere Quellen aufklappbar', 'Kürzere Produktnamen in Titeln (ohne Versionsangaben und Wiederholungen)'] },
   { v: '1.8', d: '2026-12-09', n: ['„Meins“ neu geordnet: Privat, Beruflich und Konten – jeweils deine Auswahl, die 10 beliebtesten und alle von A bis Z', 'Konten werden wie Geräte und Apps per Schalter gewählt', 'Einrichtung zeigt die vier Schritte als Fortschrittsleiste; „Überspringen“ in jedem Schritt', 'In jeder Meldung: Produkt oder Hersteller mit einem Tipp zu „Meins“ hinzufügen'] },
   { v: '1.7', d: '2026-12-09', n: ['Neue Quellen: Apple, Google Chrome, Palo Alto Networks, Fortinet, Ivanti, CISA ICS-Advisories (Industrie, Medizingeräte) und NCSC-NL', 'Bestätigt Apple, Google, Palo Alto Networks oder Fortinet einen Angriff, steht die Lücke sofort unter „Sofort handeln“ – oft bevor sie im CISA-Katalog steht', 'Chrome-Lücken werden jetzt auch ohne CVSS-Wert gemeldet'] },
   { v: '1.6', d: '2026-12-09', n: ['Trends: Patchdays (Microsoft, SAP, Adobe am 2. Dienstag; Oracle vierteljährlich) als Linien im Diagramm', 'Trends: „Wie schnell werden Lücken angegriffen?“ – Zeit von der Veröffentlichung bis zum ersten bestätigten Angriff'] },
@@ -654,7 +667,7 @@ function refsBox(it) {
       default: return '';
     }
   }).filter(Boolean);
-  return rows.length ? `<section class="box"><h2>Weitere Quellen</h2><ul class="refs">${rows.join('')}</ul><p class="note">Externe Links. Keine Verbindung zu den genannten Stellen.</p></section>` : '';
+  return rows.length ? `<details class="box"><summary>Weitere Quellen (${rows.length})</summary><ul class="refs">${rows.join('')}</ul><p class="note">Externe Links. Keine Verbindung zu den genannten Stellen.</p></details>` : '';
 }
 
 // ---- Versionsabgleich (optional je Produkt) ------------------------------------
@@ -710,10 +723,10 @@ function verStatus(it) {
 }
 const verChip = it => { const v = verStatus(it); return v === 'yes' ? '<span class="vchip yes">Deine Version betroffen</span>' : v === 'no' ? '<span class="vchip no">Deine Version wohl nicht betroffen</span>' : ''; };
 function verList(it) {
-  const v = (it.ver ?? []).slice(0, 8);
+  const all = it.ver ?? [], v = all.slice(0, 4);
   if (!v.length) return '';
   const f = ([n, from, op, to]) => `${esc(n)}: ${!op && /[<>=]/.test(to) ? esc(to) : op ? `${from ? `ab ${esc(from)} ` : ''}bis ${op === '<' ? 'vor ' : ''}${esc(to)}` : esc(from)}`;
-  return `<dt>Versionen</dt><dd>${v.map(f).join('<br>')}</dd>`;
+  return `<dt>Versionen</dt><dd>${v.map(f).join('<br>')}${all.length > 4 ? `<br><span class="muted">… und ${all.length - 4} weitere</span>` : ''}</dd>`;
 }
 
 function adviceHtml(it) {
@@ -725,12 +738,11 @@ function adviceHtml(it) {
   const kb = it.links.find(u => /support\.servicenow\.com\/kb/.test(u));
   if (kb) li.push(`ServiceNow beschreibt betroffene Versionen und Patches im <a href="${esc(kb)}" target="_blank" rel="noopener noreferrer">Support-Artikel</a> (Anmeldung im Now Support nötig).`);
   if (it.level === 1) {
-    li.push('Installiere <b>jetzt</b> die neuesten Updates des Herstellers.');
-    li.push('Gibt es noch kein Update: Befolge die Hinweise des Herstellers oder nutze das Produkt vorerst nicht.');
+    li.push('Installiere <b>jetzt</b> die neuesten Updates. Gibt es noch keins: Hinweise des Herstellers befolgen oder das Produkt vorerst nicht nutzen.');
   } else if (it.level === 2) li.push('Installiere das Update, sobald es verfügbar ist – am besten noch heute.');
   else li.push('Spiele das Update bei nächster Gelegenheit ein.');
   const prods = (myProducts(it).length ? myProducts(it) : it.products).map(p => state.prod.get(p)).filter(Boolean);
-  for (const p of prods.filter(p => p.upd).slice(0, 2)) li.push(`<b>${esc(p.name)}:</b> ${esc(p.upd)}`);
+  for (const p of prods.filter(p => p.upd).slice(0, 2)) li.push(`<b>${esc(p.name)}:</b> ${esc(p.upd.replace(/^[\wÄÖÜäöü-]+:\s*/, ''))}`);
   if (prods.some(p => p.ctx === 'beruf') || !prods.length) li.push('Im Unternehmen: Gib die Meldung an deine IT-Abteilung weiter, wenn du das System nicht selbst betreust.');
   return `<ul>${li.map(x => `<li>${x}</li>`).join('')}</ul>`;
 }
@@ -752,14 +764,11 @@ function detailHtml(it) {
   return `<button class="back" data-act="back">‹ Zurück</button>
     <div class="l-${it.level}"><div class="meta"><span class="badge">${LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span></div>
     <h1 id="sheetTitle">${esc(titleDe(it))}</h1>${tagsHtml(it)}
-    <section class="box"><h2>Was ist passiert?</h2>
-      <p>${it.level === 1 ? `In <b>${esc(displayName(it))}</b> gibt es eine Sicherheitslücke, die Angreifer bereits für echte Angriffe nutzen.${it.ransomware ? ' Sie wird auch für Erpressungs-Angriffe (Ransomware) eingesetzt.' : ''}`
-        : `In <b>${esc(displayName(it))}</b> wurde eine ${it.level === 2 ? 'kritische' : 'schwere'} Sicherheitslücke bekannt. Bestätigte Angriffe sind bisher nicht gemeldet.`}</p></section>
-    <section class="box"><h2>Was kann passieren?</h2><p>${EFFECT[effectKind(it)]}</p></section>
-    ${riskBox(it)}
+    <p class="lead">${it.level === 1 ? `Angreifer nutzen diese Lücke bereits aus.${it.ransomware ? ' Auch für Erpressungs-Angriffe (Ransomware).' : ''}` : `${it.level === 2 ? 'Kritische' : 'Schwere'} Lücke, bisher keine bestätigten Angriffe.`} ${EFFECT[effectKind(it)]}</p>
+    <section class="box act"><h2>Was soll ich tun?</h2>${adviceHtml(it)}</section>
     <section class="box"><h2>Bin ich betroffen?</h2>
       <p>${verTxt ?? (mine ? 'Wahrscheinlich ja: Das Produkt gehört zu deiner Auswahl. Ob genau deine Version betroffen ist, steht in den Hinweisen des Herstellers.' + (Object.keys(state.ver).length ? '' : ' Tipp: Unter „Meins“ kannst du deine Version angeben.') : 'Nur wenn du das genannte Produkt nutzt. Es gehört nicht zu deiner Auswahl.')}</p>${mine ? '' : addMineHtml(it)}</section>
-    <section class="box act"><h2>Was soll ich tun?</h2>${adviceHtml(it)}</section>
+    ${riskBox(it)}
     ${widBox(it)}
     ${refsBox(it)}
     <details class="box"><summary>Technische Details</summary>
