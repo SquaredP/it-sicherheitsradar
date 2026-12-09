@@ -22,6 +22,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | `index.html`, `app.js`, `app.css` | Oberfläche, ohne Abhängigkeiten |
 | `data/catalog.json` | Produktkatalog: Zuordnungsregeln und Update-Hinweise |
 | `scripts/build-feed.mjs` | Holt alle Quellen, ordnet zu, schreibt die Daten |
+| `scripts/bump.sh` | Versionsnummer an CSS/JS erhöhen (nach jeder Änderung an der Oberfläche) |
 | `.github/workflows/feed.yml` | Läuft etwa alle 15 Minuten (stößt sich selbst an; `FEED_CHAIN=off` stoppt das) |
 | Branch `data` | Erzeugte Daten, wird bei jedem Lauf ohne Verlauf ersetzt: `feed.json` (Liste), `feed-dev.json` (Open-Source-Pakete), `d/NN.json` (Details), `breaches.json` (Datenlecks) |
 

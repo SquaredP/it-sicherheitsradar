@@ -160,7 +160,7 @@ const ICO = {
   shield: '<path d="M12 3 5 5.8v5.4c0 4.2 2.9 7.6 7 8.8 4.1-1.2 7-4.6 7-8.8V5.8z"/>',
   flame: '<path d="M12 3c.8 3.6 5 5 5 10a5 5 0 0 1-10 0c0-2.6 1.6-3.8 2-6.2 1.2 1 2 2.2 2.4 3.6.8-2.4.2-5-.4-7.4z"/>',
 };
-const svg = (n, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICO[n]}</svg>`;
+const svg = (n, cls = '') => `<svg class="${cls}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]}</svg>`;
 function catIcon(pid) {
   const p = state.prod.get(pid);
   if (!p) return 'shield';
@@ -460,6 +460,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '1.0.1', d: '2026-12-09', n: ['Behoben: Nach einem Update konnte die Darstellung kaputt aussehen, weil der Browser alte Stildateien verwendete'] },
   { v: '1.0', d: '2026-12-09', n: ['Einfache Ansicht als Standard: pro Meldung nur Symbol, Titel und „Was tun?“; alle Kennzahlen in der Detailansicht oder in der Experten-Ansicht', 'Startseite als Ampel: „Alles gut“ oder „x Dinge zu tun“, die wichtigsten drei zuerst', '„Meine Apps“ und „Meine Konten“ zusammengeführt zu „Meins“', 'Einrichtung mit viertem Schritt „Wo hast du Konten?“', 'Hinweise erscheinen nur bei den ersten Besuchen'] },
   { v: '0.10', d: '2026-12-09', n: ['„Für mich“ zeigt Schwachstellen und Datenlecks deiner Konten in einer Liste – nach Dringlichkeit sortiert', 'Tab „Alle“ heißt jetzt „Lücken“ und enthält auf Wunsch auch Datenlecks (Filter „Art“)', 'Datenlecks haben eine eigene Detailansicht und lassen sich wie Schwachstellen wischen, anheften und erledigen', 'Tab „Konten“ heißt jetzt „Meine Konten“'] },
   { v: '0.9.2', d: '2026-12-09', n: ['Konten: nur die 5 wichtigsten Dienste vorgeschlagen, weitere auf Wunsch', 'Mehr Abstand bei „Anheften / Erledigt“ in Sammelmeldungen'] },
@@ -1009,7 +1010,7 @@ const idle = () => $('#sheet').hidden && !document.activeElement?.closest?.('inp
 
 async function checkApp() { // neue App-Version auf GitHub Pages?
   try {
-    const r = await fetch('app.js', { method: 'HEAD', cache: 'no-cache' });
+    const r = await fetch('./', { method: 'HEAD', cache: 'no-cache' });
     const tag = r.headers.get('etag') || r.headers.get('last-modified');
     if (!tag) return;
     if (appTag && tag !== appTag) appUpdate = true;
