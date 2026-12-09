@@ -128,13 +128,13 @@ function tagsHtml(it) {
 function cardHtml(e) {
   if (e.t === 'grp') {
     const crit = e.items.filter(i => i.level === 2).length, hot = e.items.filter(i => i.epss >= 0.1).length;
-    return `<a class="card l-${e.level}${state.pin.has(e.key) ? ' pinned' : ''}" data-key="${esc(e.key)}" href="#g=${encodeURIComponent(e.key)}">
+    return `<a class="card l-${e.level}${state.pin.has(e.key) ? ' pinned' : ''}${state.ack.has(e.key) ? ' done' : ''}" data-key="${esc(e.key)}" href="#g=${encodeURIComponent(e.key)}">
       <div class="meta"><span class="badge">${LEVEL[e.level].name}</span><span>${dateDe(e.date)}</span>${e.items.some(isNew) ? '<span class="new">Neu</span>' : ''}</div>
       <h3>${esc(grpName(e))}: ${e.items.length} neue Sicherheitslücken</h3>
       <p>${crit ? `Davon ${crit} dringend. ` : ''}${hot ? `${hot} mit hohem Angriffsrisiko. ` : ''}Mit einem aktuellen Update sind in der Regel alle auf einmal behoben.</p></a>`;
   }
   const it = e.it;
-  return `<a class="card l-${it.level}${state.pin.has(it.id) ? ' pinned' : ''}" data-key="${esc(it.id)}" href="#d=${encodeURIComponent(it.id)}">
+  return `<a class="card l-${it.level}${state.pin.has(it.id) ? ' pinned' : ''}${state.ack.has(it.id) ? ' done' : ''}" data-key="${esc(it.id)}" href="#d=${encodeURIComponent(it.id)}">
     <div class="meta"><span class="badge">${LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span>${isNew(it) ? '<span class="new">Neu</span>' : ''}${it.level > 1 ? riskChip(it) : ''}</div>
     <h3>${esc(titleDe(it))}</h3><p>${esc(teaser(it))}</p>${tagsHtml(it)}</a>`;
 }
@@ -170,8 +170,8 @@ function viewHome() {
   const acked = all.filter(e => state.ack.has(keyOf(e)) && !state.pin.has(keyOf(e)));
   const list = all.filter(e => !state.ack.has(keyOf(e)) && !state.pin.has(keyOf(e)));
   const more = mineAll.length > mine.length && state.homeDays < 365;
-  return `${hero}${pinned.length ? `<div class="sec"><h2>Gemerkt</h2><span>${pinned.length}</span></div>${pinned.map(cardHtml).join('')}` : ''}
-    ${state.ack.size + state.pin.size ? "" : `<p class="swipehint">Tipp: Nach links wischen = erledigt, nach rechts = merken.</p>`}
+  return `${hero}${pinned.length ? `<div class="sec"><h2>Angeheftet</h2><span>${pinned.length}</span></div>${pinned.map(cardHtml).join('')}` : ''}
+    ${state.ack.size + state.pin.size ? "" : `<p class="swipehint">Tipp: Nach links wischen = erledigt, nach rechts = anheften.</p>`}
     <div class="sec"><h2>Meldungen für dich</h2><span>letzte ${state.homeDays === 365 ? '12 Monate' : state.homeDays + ' Tage'}</span></div>
     ${list.length ? list.map(cardHtml).join('') : '<p class="empty">Keine Meldungen in diesem Zeitraum.</p>'}
     ${more ? '<button class="btn ghost wide" data-act="homeMore">Ältere Meldungen anzeigen</button>' : ''}
@@ -344,11 +344,11 @@ function mark(kind, key) {
   saveMarks();
   undo = () => { had ? set.add(key) : set.delete(key); if (hadOther) other.add(key); saveMarks(); render(); };
   const t = $('#toast');
-  t.innerHTML = `<span>${had ? (kind === 'ack' ? 'Wieder offen' : 'Nicht mehr gemerkt') : (kind === 'ack' ? 'Als erledigt markiert' : 'Gemerkt – steht jetzt oben')}</span><button data-act="undo">Rückgängig</button>`;
+  t.innerHTML = `<span>${had ? (kind === 'ack' ? 'Wieder als offen markiert' : 'Nicht mehr angeheftet') : (kind === 'ack' ? 'Als erledigt markiert' : 'Angeheftet – steht jetzt oben')}</span><button data-act="undo">Rückgängig</button>`;
   t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; undo = null; }, 5000);
 }
 const markBtns = key => `<div class="markrow">
-  <button class="btn ghost" data-act="mark" data-kind="pin" data-key="${esc(key)}">${state.pin.has(key) ? '★ Gemerkt' : '☆ Merken'}</button>
+  <button class="btn ghost" data-act="mark" data-kind="pin" data-key="${esc(key)}">${state.pin.has(key) ? '📌 Lösen' : '📌 Anheften'}</button>
   <button class="btn ghost" data-act="mark" data-kind="ack" data-key="${esc(key)}">${state.ack.has(key) ? '✓ Erledigt' : 'Erledigt'}</button></div>`;
 
 // Wischgesten auf Karten (nur Touch/Stift, Maus klickt normal)
@@ -364,7 +364,9 @@ document.addEventListener('pointermove', e => {
   if (!sw.on) { if (Math.abs(dy) > 12) { sw = null; return; } if (Math.abs(dx) < 14) return; sw.on = true; sw.c.classList.add('swiping'); }
   sw.dx = dx;
   sw.c.style.transform = `translateX(${dx}px)`;
-  sw.c.dataset.dir = dx < 0 ? 'ack' : 'pin';
+  const dir = dx < 0 ? 'ack' : 'pin', k = sw.c.dataset.key;
+  sw.c.dataset.dir = dir;
+  sw.c.dataset.label = dir === 'ack' ? (state.ack.has(k) ? '↺ Wieder offen' : '✓ Erledigt') : (state.pin.has(k) ? 'Lösen' : 'Anheften');
   sw.c.classList.toggle('armed', Math.abs(dx) > 90);
 }, { passive: true });
 const endSwipe = () => {

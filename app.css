@@ -109,8 +109,8 @@ th{color:var(--muted);font-weight:600;border-top:0}
 .card{position:relative;transition:transform .2s;touch-action:pan-y}
 .card.swiping{transition:none}
 .card.swiping::after{content:attr(data-dir);position:absolute;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase}
-.card.swiping[data-dir=ack]::after{content:"✓ Erledigt";right:-96px}
-.card.swiping[data-dir=pin]::after{content:"★ Merken";left:-90px}
+.card.swiping[data-dir=ack]::after{content:attr(data-label);right:-110px;width:100px}
+.card.swiping[data-dir=pin]::after{content:attr(data-label);left:-110px;width:100px;text-align:right}
 .card.armed[data-dir=ack]::after{color:var(--ok)}.card.armed[data-dir=pin]::after{color:var(--accent)}
 .card.pinned{box-shadow:inset 0 0 0 2px var(--accent)}
 .acked .card{opacity:.6}
@@ -119,3 +119,9 @@ th{color:var(--muted);font-weight:600;border-top:0}
 #toast{position:fixed;left:12px;right:12px;bottom:calc(var(--tab) + 12px + env(safe-area-inset-bottom));z-index:20;max-width:520px;margin:0 auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px}
 #toast[hidden]{display:none}#toast button{background:none;border:0;color:var(--accent);font-weight:700;cursor:pointer;filter:brightness(1.4)}
 main{overflow-x:hidden}
+.card.done::before,.card.pinned::before{position:absolute;top:10px;right:12px;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;line-height:1}
+.card.done::before{content:"✓";background:var(--ok);color:#fff;font-weight:800}
+.card.pinned::before{content:"📌";background:transparent;font-size:18px}
+.card.done.pinned::before{content:"📌"}
+.card.done.pinned h3::after{content:" ✓";color:var(--ok);font-weight:800}
+.card.done,.card.pinned{padding-right:44px}
