@@ -742,7 +742,7 @@ let epssOk = 0, epssFail = 0;
 {
   let xp = await readData('xp.json', null);
   const day = now.toISOString().slice(0, 10);
-  if (!xp || xp.day !== day) {
+  if (!xp || xp.day !== day || !xp.msf || !xp.nuc) {
     try {
       const csv = await getText('https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv');
       const map = {};
