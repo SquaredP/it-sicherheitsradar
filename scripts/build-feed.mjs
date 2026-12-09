@@ -537,6 +537,45 @@ let epssOk = 0, epssFail = 0;
   }
 }
 
+// ---- Öffentlicher Angriffscode (Exploit-DB, GPL v2): nur Kennung + CVE-Bezug, 1× täglich
+{
+  let xp = await readData('xp.json', null);
+  const day = now.toISOString().slice(0, 10);
+  if (!xp || xp.day !== day) {
+    try {
+      const csv = await getText('https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv');
+      const map = {};
+      for (const line of csv.split('\n').slice(1)) {
+        const id = line.match(/^(\d+),/)?.[1];
+        if (!id) continue;
+        for (const cve of new Set(line.match(/CVE-\d{4}-\d{4,}/g) ?? [])) (map[cve] ??= []).push(+id);
+      }
+      xp = { day, cves: map };
+      await writeData('xp.json', xp);
+      console.log(`Exploit-DB: ${Object.keys(map).length} CVEs mit öffentlichem Angriffscode`);
+    } catch (e) { console.warn('Exploit-DB nicht geladen:', e.message); }
+  }
+  for (const it of items.values()) {
+    const ids = xp?.cves?.[it.id];
+    if (ids?.length) it.xp = [...new Set(ids)].sort((a, b) => b - a).slice(0, 3); else delete it.xp;
+    // Öffentlicher Angriffscode hebt eine schwere Lücke auf "Zeitnah aktualisieren"
+    if (it.level === 3 && it.xp) { it.level = 2; it.why = 'xp'; }
+    else if (it.why === 'xp' && !it.xp) { it.level = it.cvss >= 9 || it.epss >= 0.1 ? 2 : 3; delete it.why; }
+  }
+}
+
+// ---- Datenlecks (Have I Been Pwned, Katalog CC BY 4.0) – für „Meine Konten“
+try {
+  const arr = JSON.parse(await getText('https://haveibeenpwned.com/api/v3/breaches', { headers: { 'User-Agent': 'IT-Sicherheitsradar (github.com/SquaredP/it-sicherheitsradar)' } }));
+  const strip = h => String(h ?? '').replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
+  const out = arr.filter(x => !x.IsSensitive && !x.IsSpamList && !x.IsFabricated && !x.IsRetired && !x.IsMalware).map(x => ({
+    n: x.Name, t: x.Title, dom: String(x.Domain ?? '').toLowerCase(), bd: x.BreachDate, ad: String(x.AddedDate ?? '').slice(0, 10),
+    c: x.PwnCount, dc: x.DataClasses ?? [], v: !!x.IsVerified, d: strip(x.Description).slice(0, 500),
+  })).sort((a, b) => b.ad.localeCompare(a.ad));
+  await writeData('breaches.json', { generated: now.toISOString(), items: out });
+  console.log(`HIBP: ${out.length} Datenlecks`);
+} catch (e) { console.warn('HIBP nicht geladen:', e.message); }
+
 // ---- 4) Schreiben ------------------------------------------------------------
 const list = [...items.values()].sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level || b.id.localeCompare(a.id));
 const feed = {
@@ -544,7 +583,7 @@ const feed = {
     generated: now.toISOString(), cveSince: newest, backfilled: [...backfilled], backfillVersion: 2,
     epssDay: epssOk && epssFail === 0 ? epssDay : (fullEpss ? old.meta.epssDay ?? null : epssDay),
     kevVersion: kev.catalogVersion, kevReleased: kev.dateReleased,
-    counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length, wid: list.filter(i => i.wid).length, dev: list.filter(i => i.src === 'ghsa').length },
+    counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length, wid: list.filter(i => i.wid).length, dev: list.filter(i => i.src === 'ghsa').length, xp: list.filter(i => i.xp).length },
   },
   items: list,
 };
@@ -553,7 +592,7 @@ const shard = id => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(
 const slim = it => {
   const o = { id: it.id, src: it.src, level: it.level, date: it.date, vendor: it.vendor, product: it.product, title: it.title.slice(0, 140),
     cvss: it.cvss ?? null, products: it.products, seen: it.seen, k: effectKind(it) };
-  for (const f of ['epss', 'epssPct', 'why', 'eco']) if (it[f] != null) o[f] = it[f];
+  for (const f of ['epss', 'epssPct', 'why', 'eco', 'xp']) if (it[f] != null) o[f] = it[f];
   if (it.exploited) o.exploited = true; if (it.ransomware) o.ransomware = true;
   if (it.products.length) { if (it.aff?.length) o.aff = it.aff; if (it.ver?.length) o.ver = it.ver; }
   if (it.wid) o.w = 1; if (it.refs?.length) o.r = it.refs.length;

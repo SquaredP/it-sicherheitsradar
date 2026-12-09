@@ -22,6 +22,7 @@ const state = {
   lastVisit: store.get('lastVisit', null),
   all: { level: 0, days: 30, q: '', limit: 40, st: 0 },
   homeDays: 30, appsCtx: 'alle', appsQ: '',
+  acc: new Set(store.get('acc', [])), bSeen: new Set(store.get('bSeen', [])), breaches: null, accQ: '', pw: null,
   ver: store.get('ver', {}), prodRx: new Map(), showNo: false, wiz: null,
   ack: new Set(store.get('ack', []).filter(k => !k.includes('|'))), pin: new Set(store.get('pin', []).filter(k => !k.includes('|'))), showAck: false, confirm: null,
 };
@@ -81,6 +82,7 @@ function risk(it) {
   const pct = p >= 0.1 ? Math.round(p * 100) + ' %' : p >= 0.01 ? (Math.round(p * 1000) / 10).toLocaleString('de-DE') + ' %' : 'unter 1 %';
   return { word: lvl[0], n: lvl[1], pct, top: Math.max(1, Math.round((1 - (it.epssPct ?? 0)) * 100)) };
 }
+const xpChip = it => (it.xp?.length ? '<span class="xpchip" title="Öffentlich verfügbarer Angriffscode (Exploit-DB)">Angriffscode öffentlich</span>' : '');
 const riskChip = it => { const r = risk(it); return r && r.n >= 2 ? `<span class="risk r${r.n}" title="Wahrscheinlichkeit eines Angriffs in den nächsten 30 Tagen">Angriffsrisiko ${r.word}</span>` : ''; };
 
 // ---- Datum -----------------------------------------------------------------
@@ -146,7 +148,7 @@ function cardHtml(e) {
   }
   const it = e.it;
   return `<a class="card l-${it.level}${state.pin.has(it.id) ? ' pinned' : ''}${state.ack.has(it.id) ? ' done' : ''}" data-key="${esc(it.id)}" href="#d=${encodeURIComponent(it.id)}">${cact(it.id, [it.id])}
-    <div class="meta"><span class="badge">${LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span>${isNew(it) ? '<span class="new">Neu</span>' : ''}${it.level > 1 ? riskChip(it) : ''}</div>
+    <div class="meta"><span class="badge">${LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span>${isNew(it) ? '<span class="new">Neu</span>' : ''}${it.level > 1 ? riskChip(it) : ''}${xpChip(it)}</div>
     <h3>${esc(titleDe(it))}</h3><p>${esc(teaser(it))}</p>${tagsHtml(it)}${verChip(it)}</a>`;
 }
 const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.6v5.9c0 4.7 3.2 8.6 8 10 4.8-1.4 8-5.3 8-10V5.6z"/><path d="m8.6 12 2.4 2.4 4.4-4.8"/></svg>';
@@ -188,7 +190,10 @@ function viewHome() {
   const pinned = entries(pinnedItems, true, 'p');
   const acked = entries(ackedItems, true, 'd');
   const more = mineAll.length > mine.length && state.homeDays < 365;
-  return `${hero}${fresh.length ? `<div class="sec"><h2>Neu seit deinem letzten Besuch</h2><span>${newItems.length}</span></div><div class="list">${fresh.map(cardHtml).join('')}</div><button class="btn ghost wide" data-act="seen">Alle als gesehen markieren</button>` : ''}${pinned.length ? `<div class="sec"><h2>Angeheftet</h2><span>${pinned.length}</span></div><div class="list">${pinned.map(cardHtml).join('')}</div>` : ''}
+  const bOpen = state.breaches ? myBreaches().filter(b => !state.bSeen.has(b.n) && b.ad >= new Date(Date.now() - 90 * DAY).toISOString().slice(0, 10)) : [];
+  const bSec = bOpen.length ? `<div class="sec"><h2>Datenlecks bei deinen Diensten</h2><span>${bOpen.length}</span></div><a class="card l-${bOpen.some(b => b.dc.includes('Passwords')) ? 1 : 2}" href="#acc"><div class="meta"><span class="badge">${bOpen.some(b => b.dc.includes('Passwords')) ? 'Passwort ändern' : 'Datenleck'}</span></div><h3>${esc(bOpen.map(b => b.t).slice(0, 3).join(', '))}${bOpen.length > 3 ? ' u. a.' : ''}</h3><p>In den letzten 90 Tagen bekannt geworden. Tippe für Details und Empfehlungen.</p></a>` : '';
+  if (state.acc.size) loadBreaches();
+  return `${hero}${bSec}${fresh.length ? `<div class="sec"><h2>Neu seit deinem letzten Besuch</h2><span>${newItems.length}</span></div><div class="list">${fresh.map(cardHtml).join('')}</div><button class="btn ghost wide" data-act="seen">Alle als gesehen markieren</button>` : ''}${pinned.length ? `<div class="sec"><h2>Angeheftet</h2><span>${pinned.length}</span></div><div class="list">${pinned.map(cardHtml).join('')}</div>` : ''}
     ${state.ack.size + state.pin.size ? "" : `<p class="swipehint">${TOUCH ? 'Tipp: Nach links wischen = erledigt, nach rechts = anheften.' : 'Tipp: Mit ✓ auf einer Karte erledigen, mit 📌 anheften – oder Tasten E und P.'}</p>`}
     <div class="sec"><h2>Meldungen für dich</h2><span>letzte ${state.homeDays === 365 ? '12 Monate' : state.homeDays + ' Tage'}</span></div>
     ${list.length ? `<div class="list">${list.map(cardHtml).join('')}</div>` : '<p class="empty">Keine Meldungen in diesem Zeitraum.</p>'}
@@ -238,6 +243,78 @@ function fsel(k, label, opts) {
   const v = state.all[k];
   return `<label class="fsel${v !== FDEF[k] ? ' on' : ''}"><span>${label}</span><select data-f="${k}" aria-label="${label}">${opts.map(([val, t]) => `<option value="${val}"${val === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
 }
+// ---- Meine Konten: Datenlecks (Have I Been Pwned) + Passwort-Check -------------------
+const POPULAR = ['amazon.com', 'paypal.com', 'ebay.com', 'google.com', 'apple.com', 'microsoft.com', 'facebook.com', 'instagram.com', 'linkedin.com', 'xing.com', 'twitter.com', 'tiktok.com', 'dropbox.com', 'adobe.com', 'canva.com', 'netflix.com', 'spotify.com', 'deezer.com', 'zalando.de', 'otto.de', 'mydealz.de', 'booking.com', 'airbnb.com', 'lieferando.de', 'gmx.net', 'web.de', 't-online.de', 'yahoo.com', 'discord.com', 'twitch.tv', 'duolingo.com', 'myfitnesspal.com', 'trello.com', 'chess.com', 'wattpad.com', 'dailymotion.com', 'imgur.com', 'last.fm', 'myspace.com', 'tumblr.com'];
+const DC = { 'Email addresses': 'E-Mail-Adressen', Passwords: 'Passwörter', Names: 'Namen', Usernames: 'Benutzernamen', 'Phone numbers': 'Telefonnummern', 'Physical addresses': 'Anschriften', 'Dates of birth': 'Geburtsdaten', 'IP addresses': 'IP-Adressen', Genders: 'Geschlecht', 'Credit cards': 'Kreditkartendaten', 'Partial credit card data': 'Teile von Kreditkartendaten', 'Bank account numbers': 'Kontonummern', 'Password hints': 'Passwort-Hinweise', 'Security questions and answers': 'Sicherheitsfragen', 'Geographic locations': 'Standorte', 'Job titles': 'Berufsbezeichnungen', Employers: 'Arbeitgeber', 'Social media profiles': 'Social-Media-Profile', 'Website activity': 'Aktivitäten auf der Website', Purchases: 'Einkäufe', 'Device information': 'Geräteinformationen', 'Government issued IDs': 'Ausweisdaten', 'Auth tokens': 'Anmelde-Tokens', 'Private messages': 'Private Nachrichten', 'Spoken languages': 'Sprachen', 'Time zones': 'Zeitzonen', 'Avatars': 'Profilbilder', 'Salutations': 'Anreden', 'Account balances': 'Kontostände', 'Income levels': 'Einkommen', 'Payment histories': 'Zahlungsverläufe', 'Browser user agent details': 'Browser-Angaben', 'Social security numbers': 'Sozialversicherungsnummern', 'Marital statuses': 'Familienstand', 'Nationalities': 'Staatsangehörigkeit', 'Education levels': 'Bildungsabschluss' };
+const dcDe = c => DC[c] ?? c;
+const accKey = b => b.dom || 'name:' + b.n;
+const bLabel = k => { const b = state.breaches?.find(x => accKey(x) === k || x.dom === k); return b ? (b.dom ? `${b.t} (${b.dom})` : b.t) : k; };
+const breachesFor = k => (state.breaches ?? []).filter(b => k.startsWith('name:') ? 'name:' + b.n === k : b.dom === k || b.dom.endsWith('.' + k));
+function myBreaches() { return [...state.acc].flatMap(k => breachesFor(k).map(b => ({ ...b, k }))); }
+function loadBreaches() {
+  if (state.breaches || state._bLoading) return;
+  state._bLoading = getJ(DATA_BASE + 'breaches.json').then(d => { state.breaches = d.items; if ($('#sheet').hidden && (tab === 'acc' || tab === 'home')) { const y = scrollY; render(); scrollTo(0, y); } }).catch(() => { state._bLoading = null; });
+}
+function breachCard(b, mine) {
+  const pw = b.dc.includes('Passwords');
+  const seen = state.bSeen.has(b.n);
+  return `<article class="card bcard ${pw ? 'l-1' : 'l-2'}${seen ? ' done' : ''}">
+    <div class="meta"><span class="badge">${pw ? 'Passwort ändern' : 'Datenleck'}</span><span>${new Date(b.bd + 'T12:00:00').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</span>${b.ad >= new Date(Date.now() - 30 * DAY).toISOString().slice(0, 10) ? '<span class="new">Neu bekannt</span>' : ''}</div>
+    <h3>Datenleck bei ${esc(b.t)}</h3>
+    <p class="full">${b.c.toLocaleString('de-DE')} Konten betroffen. Erbeutet wurden: ${esc(b.dc.slice(0, 8).map(dcDe).join(', '))}${b.dc.length > 8 ? ' u. a.' : ''}.</p>
+    ${mine ? `<ul class="todo">${pw ? `<li>Ändere dein Passwort bei <b>${esc(b.t)}</b> – und überall, wo du dasselbe Passwort verwendest.</li>` : ''}<li>Aktiviere die Zwei-Faktor-Anmeldung, falls der Dienst sie anbietet.</li>${b.dc.includes('Email addresses') ? '<li>Rechne mit gezielten Phishing-Mails, die sich auf diesen Dienst beziehen.</li>' : ''}${b.dc.some(c => /credit card|Bank account/i.test(c)) ? '<li>Prüfe deine Konto- und Kreditkartenabrechnungen.</li>' : ''}</ul>
+    <div class="markrow"><button class="btn ghost" data-act="bSeen" data-n="${esc(b.n)}">${seen ? '↺ Wieder offen' : '✓ Erledigt'}</button></div>` : ''}
+    <details><summary>Beschreibung (englisch, Quelle: HIBP)</summary><p class="orig" lang="en">${esc(b.d)}</p><p class="note">${lnk('https://haveibeenpwned.com/Breach/' + encodeURIComponent(b.n), 'Bei Have I Been Pwned ansehen')}</p></details>
+  </article>`;
+}
+function viewAcc() {
+  loadBreaches();
+  const q = state.accQ.trim().toLowerCase();
+  const mine = myBreaches();
+  const open = mine.filter(b => !state.bSeen.has(b.n));
+  const opts = state.breaches ? (q
+    ? state.breaches.filter(b => (b.t + ' ' + b.dom).toLowerCase().includes(q)).slice(0, 12).map(b => accKey(b))
+    : POPULAR) : [];
+  const pick = [...new Set(opts)].filter(k => !state.acc.has(k));
+  const pw = state.pw;
+  return `<section class="hero ${open.some(b => b.dc.includes('Passwords')) ? 'l1' : open.length ? 'l2' : state.acc.size ? '' : 'setup'}">${open.length ? ALERT : SHIELD}<div>
+      <h1>${!state.acc.size ? 'Sind deine Daten in Gefahr?' : open.length ? `${open.length} ${open.length === 1 ? 'Datenleck' : 'Datenlecks'} bei deinen Diensten` : 'Keine offenen Datenlecks'}</h1>
+      <p>${!state.acc.size ? 'Wähle die Dienste, bei denen du ein Konto hast. Wir zeigen dir bekannte Datenlecks – ohne dass du eine E-Mail-Adresse angeben musst.' : open.length ? 'Bitte prüfe die Hinweise unten und ändere wo nötig dein Passwort.' : 'Für deine ausgewählten Dienste ist kein offenes Datenleck bekannt.'}</p></div></section>
+    ${open.length ? `<div class="list">${open.map(b => breachCard(b, true)).join('')}</div>` : ''}
+
+    <section class="box"><h2>Deine Dienste</h2>
+      ${state.acc.size ? `<div class="wchips">${[...state.acc].map(k => `<button class="chip" aria-pressed="true" data-act="accDel" data-k="${esc(k)}">${esc(bLabel(k))} ✕</button>`).join('')}</div>` : '<p class="hint" style="margin:0">Noch keine Dienste ausgewählt.</p>'}
+      <input class="search" id="accq" type="search" style="margin-top:12px" placeholder="Dienst suchen, z. B. Adobe oder dropbox.com" value="${esc(state.accQ)}" aria-label="Dienst suchen">
+      ${!state.breaches ? '<p class="hint">Lädt die Liste bekannter Datenlecks …</p>' : `<p class="hint" style="margin-bottom:8px">${q ? 'Treffer aus über ' + Math.floor(state.breaches.length / 100) * 100 + ' bekannten Datenlecks:' : 'Häufig genutzte Dienste:'}</p>
+      <div class="wchips">${pick.map(k => `<button class="chip" data-act="accAdd" data-k="${esc(k)}">+ ${esc(bLabel(k))}</button>`).join('') || '<span class="hint">Kein Treffer – für diesen Dienst ist kein Datenleck bekannt.</span>'}</div>`}
+    </section>
+
+    <section class="box"><h2>Ist mein Passwort bekannt?</h2>
+      <p>Prüfe, ob ein Passwort schon in einem Datenleck aufgetaucht ist. <b>Dein Passwort verlässt dabei nicht das Gerät:</b> Nur die ersten 5 Zeichen seines Prüfwerts (SHA-1) werden an Have I Been Pwned gesendet, verglichen wird hier im Browser.</p>
+      <form id="pwForm" class="kw" style="padding:0;margin-top:10px" autocomplete="off"><input class="search" id="pwIn" type="password" placeholder="Passwort eingeben" autocomplete="off" aria-label="Passwort prüfen"><button class="btn">Prüfen</button></form>
+      ${pw ? `<p class="pwres ${pw.n ? 'bad' : pw.err ? '' : 'good'}">${pw.err ? 'Prüfung gerade nicht möglich – bitte später erneut versuchen.' : pw.n ? `<b>Achtung:</b> Dieses Passwort taucht <b>${pw.n.toLocaleString('de-DE')}-mal</b> in Datenlecks auf. Verwende es nirgends mehr und ändere es überall, wo du es nutzt.` : '<b>Nicht gefunden.</b> Gut – das heißt aber nicht automatisch, dass es sicher ist. Am besten ist ein Passwort-Manager mit langen, einzigartigen Passwörtern.'}</p>` : ''}
+    </section>
+
+    <section class="box"><h2>Ist meine E-Mail-Adresse betroffen?</h2>
+      <p>Das prüfen wir bewusst nicht selbst, damit wir keine E-Mail-Adressen verarbeiten. Nutze dafür diese kostenlosen Dienste:</p>
+      <ul><li>${ext('Have I Been Pwned', 'https://haveibeenpwned.com/')} – sofortiges Ergebnis, mit Benachrichtigung bei neuen Lecks</li>
+      <li>${ext('HPI Identity Leak Checker', 'https://sec.hpi.de/ilc/')} – Hasso-Plattner-Institut, Ergebnis per E-Mail</li></ul></section>
+
+    ${state.breaches ? `<details class="box"><summary>Neueste Datenlecks weltweit</summary><div class="list one" style="margin-top:10px">${state.breaches.slice(0, 15).map(b => breachCard(b, false)).join('')}</div></details>` : ''}
+    <p class="note">Daten zu Datenlecks: ${ext('Have I Been Pwned', 'https://haveibeenpwned.com/')} (${ext('CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/')}), übersetzt und gekürzt. Have I Been Pwned® ist eine Marke von Superlative Enterprises; keine Verbindung zu dieser App.</p>`;
+}
+async function checkPw(pw) {
+  try {
+    const buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(pw));
+    const hex = [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+    const r = await fetch('https://api.pwnedpasswords.com/range/' + hex.slice(0, 5), { headers: { 'Add-Padding': 'true' } });
+    if (!r.ok) throw new Error(r.status);
+    const line = (await r.text()).split('\n').find(l => l.startsWith(hex.slice(5)));
+    state.pw = { n: line ? +line.split(':')[1] : 0 };
+  } catch { state.pw = { err: true }; }
+  render();
+}
+
 function viewAll() {
   const a = state.all, q = a.q.trim().toLowerCase();
   const from = a.days ? new Date(Date.now() - a.days * DAY).toISOString().slice(0, 10) : '';
@@ -277,6 +354,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '0.9', d: '2026-12-09', n: ['Neuer Bereich „Konten“: Dienste auswählen und bekannte Datenlecks sehen – ohne E-Mail-Adresse', 'Passwort-Check: prüft, ob ein Passwort in Datenlecks auftaucht; das Passwort verlässt das Gerät nicht', 'Kennzeichen „Angriffscode öffentlich“ (Exploit-DB); solche Lücken werden mindestens als „Zeitnah aktualisieren“ eingestuft', 'Datenlecks bei deinen Diensten erscheinen auch in „Für mich“'] },
   { v: '0.8.1', d: '2026-12-09', n: ['Automatische Aktualisierung: neue Daten alle 5 Minuten und beim Zurückkehren in die App, ohne Neuladen; Hinweis bei neuen Meldungen für dich', 'Neue App-Versionen werden automatisch geladen, sobald du die App gerade nicht benutzt'] },
   { v: '0.8', d: '2026-12-09', n: ['Tablet und Desktop: Karten in mehreren Spalten, Navigation oben, Details als Seitenleiste neben der Liste', 'Ohne Wischen: ✓ und 📌 direkt auf jeder Karte, Tastenkürzel E, P, J/K, Esc und /'] },
   { v: '0.7.1', d: '2026-12-09', n: ['Filter unter „Alle“ zu einer Zeile zusammengefasst (Stufe, Zeitraum, Status)'] },
@@ -317,10 +395,13 @@ function viewInfo() {
         <li>${ext('Siemens ProductCERT', 'https://www.siemens.com/cert')} und ${ext('Cisco PSIRT', 'https://sec.cloudapps.cisco.com/security/center/publicationListing.x')}: Kennung, Einstufung und Link zum Original.</li>
         <li>${ext('CERT-EU', 'https://cert.europa.eu/publications/security-advisories/')}: Titel und Link (CC BY 4.0, © CERT-EU).</li>
         <li>${ext('CERT.at', 'https://www.cert.at/')}: nur Verweise auf Warnungen.</li>
+        <li>${ext('Have I Been Pwned', 'https://haveibeenpwned.com/')}: Datenlecks (CC BY 4.0) und Passwort-Prüfung (nur Prüfwert-Anfang wird gesendet).</li>
+        <li>${ext('Exploit-DB', 'https://www.exploit-db.com/')}: Kennzeichen „Angriffscode öffentlich“ (Metadaten, GPL v2).</li>
         <li>${ext('BSI / CERT-Bund', 'https://wid.cert-bund.de/')}: nur Verweise auf deutsche Sicherheitsmeldungen und deren Risikostufe. Die Texte selbst werden nicht übernommen.</li>
       </ul></section>
     <section class="box"><h2>Datenschutz</h2>
       <p>Kein Konto, keine Cookies, keine Werbung, keine Statistik und kein Tracking. Es gibt keinen eigenen Server, der etwas von dir speichert.</p>
+      <p>Passwort-Check: Dein Passwort wird nicht gesendet und nicht gespeichert. Nur die ersten 5 Zeichen seines SHA-1-Prüfwerts gehen an Have I Been Pwned (k-Anonymität); verglichen wird lokal.</p>
       <p>Nur in deinem Browser gespeichert, nie gesendet: deine Produktauswahl, eigene Suchbegriffe und wann du zuletzt reingeschaut hast. Löschen geht über die Website-Daten des Browsers.</p>
       <p>Die Seite und alle Meldungen liefert GitHub Pages aus; GitHub führt dabei eigene Zugriffsprotokolle. Deine Auswahl verlässt das Gerät nicht – gefiltert wird im Browser. Externe Links (Hersteller, BSI, CVE) öffnen fremde Seiten mit eigenen Datenschutzregeln.</p></section>
     <section class="box"><h2>Datenstand</h2>
@@ -352,16 +433,21 @@ function widBox(it) {
     <p><a href="${widUrl(it.wid.id)}" target="_blank" rel="noopener noreferrer">${esc(it.wid.id)} im Warn- und Informationsdienst lesen ›</a></p>
     <p class="note">Externer Link. Quelle: BSI / CERT-Bund. Diese App steht in keiner Verbindung zum BSI.</p></section>`;
 }
+function xpBox(it) {
+  if (!it.xp?.length) return '';
+  return `<p style="margin-top:10px"><span class="xpchip">Angriffscode öffentlich</span> Für diese Lücke ist fertiger Angriffscode frei im Netz verfügbar. Dadurch können auch weniger geübte Angreifer sie ausnutzen.${it.why === 'xp' ? ' Deshalb stufen wir sie als „Zeitnah aktualisieren“ ein.' : ''}</p>
+    <p class="note">${it.xp.map(id => lnk(`https://www.exploit-db.com/exploits/${id}`, 'Exploit-DB ' + id)).join(' · ')}</p>`;
+}
 function riskBox(it) {
   const r = risk(it);
-  if (!r) return it.level === 1 ? '' : `<section class="box"><h2>Wie wahrscheinlich ist ein Angriff?</h2><p>Für diese neue Lücke gibt es noch keine Einschätzung. Sie wird meist innerhalb eines Tages ergänzt.</p></section>`;
+  if (!r) return it.level === 1 && !it.xp ? '' : `<section class="box"><h2>Wie wahrscheinlich ist ein Angriff?</h2>${it.level === 1 ? '' : '<p>Für diese neue Lücke gibt es noch keine EPSS-Einschätzung. Sie wird meist innerhalb eines Tages ergänzt.</p>'}${xpBox(it)}</section>`;
   const txt = it.level === 1
     ? `Die Lücke wird bereits angegriffen. Zusätzlich schätzt das Prognosemodell EPSS die Wahrscheinlichkeit weiterer Angriffsversuche in den nächsten 30 Tagen auf <b>${r.pct}</b>.`
     : `Das Prognosemodell EPSS schätzt die Wahrscheinlichkeit, dass diese Lücke in den nächsten 30 Tagen angegriffen wird, auf <b>${r.pct}</b>. Damit gehört sie zu den ${r.top <= 50 ? `gefährlichsten ${r.top} %` : 'weniger auffälligen Lücken'} aller bekannten Schwachstellen.`;
   return `<section class="box"><h2>Wie wahrscheinlich ist ein Angriff?</h2>
     <div class="meter r${r.n}" role="img" aria-label="Angriffsrisiko ${r.word}"><i style="width:${Math.max(3, Math.round(Math.sqrt(it.epss) * 100))}%"></i></div>
     <p><b>${r.word[0].toUpperCase() + r.word.slice(1)}.</b> ${txt}</p>
-    ${it.why === 'epss' ? '<p class="note">Wegen des hohen Angriffsrisikos stufen wir diese Lücke als „Zeitnah aktualisieren“ ein.</p>' : ''}</section>`;
+    ${it.why === 'epss' ? '<p class="note">Wegen des hohen Angriffsrisikos stufen wir diese Lücke als „Zeitnah aktualisieren“ ein.</p>' : ''}${xpBox(it)}</section>`;
 }
 
 // ---- Detail --------------------------------------------------------------------
@@ -572,7 +658,7 @@ function swipeDemo() {
 }
 
 // ---- Routing & Ereignisse -------------------------------------------------------
-const VIEWS = { home: viewHome, all: viewAll, apps: viewApps, info: viewInfo };
+const VIEWS = { home: viewHome, all: viewAll, apps: viewApps, acc: viewAcc, info: viewInfo };
 let tab = 'home', sheetReturn = 0;
 function render() {
   $('#view').innerHTML = VIEWS[tab]();
@@ -636,6 +722,9 @@ document.addEventListener('click', e => {
   if (act === 'share') { const it = state.byId.get(decodeURIComponent(location.hash.slice(3))); navigator.share({ title: titleDe(it), text: teaser(it), url: location.href }).catch(() => {}); return; }
   if (act === 'showAck') state.showAck = !state.showAck;
   if (act === 'showNo') state.showNo = !state.showNo;
+  if (act === 'accAdd') { state.acc.add(b.dataset.k); store.set('acc', [...state.acc]); state.accQ = ''; }
+  if (act === 'accDel') { state.acc.delete(b.dataset.k); store.set('acc', [...state.acc]); }
+  if (act === 'bSeen') { const n = b.dataset.n; state.bSeen.has(n) ? state.bSeen.delete(n) : state.bSeen.add(n); store.set('bSeen', [...state.bSeen]); }
   if (act === 'reload') { location.reload(); return; }
   if (act === 'toHome') { $('#toast').hidden = true; location.hash = '#home'; scrollTo(0, 0); return; }
   if (act === 'seen') { state.lastVisit = new Date().toISOString(); store.set('lastVisit', state.lastVisit); updBadge(); }
@@ -676,6 +765,7 @@ let verT;
 document.addEventListener('input', e => {
   const vp = e.target.dataset?.ver;
   if (vp) { clearTimeout(verT); verT = setTimeout(() => { const v = e.target.value.trim(); if (v) state.ver[vp] = v; else delete state.ver[vp]; store.set('ver', state.ver); }, 300); return; }
+  if (e.target.id === 'accq') { clearTimeout(deb); deb = setTimeout(() => { state.accQ = e.target.value; render(); const el = $('#accq'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 250); return; }
   if (e.target.id !== 'q' && e.target.id !== 'aq') return;
   const id = e.target.id; clearTimeout(deb);
   deb = setTimeout(() => {
@@ -685,6 +775,7 @@ document.addEventListener('input', e => {
   }, 250);
 });
 document.addEventListener('submit', e => {
+  if (e.target.id === 'pwForm') { e.preventDefault(); const el = $('#pwIn'); const v = el.value; el.value = ''; if (v) checkPw(v); return; }
   if (e.target.id !== 'kwForm') return;
   e.preventDefault();
   const v = $('#kwIn').value.trim();
