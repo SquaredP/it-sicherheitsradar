@@ -21,7 +21,7 @@ const state = {
   kw: store.get('kw', []),
   lastVisit: store.get('lastVisit', null),
   all: { level: 0, days: 30, q: '', limit: 40, st: 0, kind: 0 },
-  homeDays: 30, srcSort: store.get('srcSort', 'thema'), trMine: store.get('trMine', false), trBy: store.get('trBy', 'level'), trSel: null, appsCtx: 'alle', appsQ: '', grpOpen: new Set(), verOpen: null,
+  homeDays: 30, scamAll: store.get('scamAll', false), scamPick: new Set(store.get('scamPick', [])), srcSort: store.get('srcSort', 'thema'), trMine: store.get('trMine', false), trBy: store.get('trBy', 'level'), trSel: null, appsCtx: 'alle', appsQ: '', grpOpen: new Set(), verOpen: null,
   acc: new Set(store.get('acc', [])), breaches: null, accQ: '', pw: null,
   expert: store.get('expert', false), homeAll: false, homeSort: store.get('homeSort', 'crit'), allSort: store.get('allSort', 'date'),
   ver: store.get('ver', {}), prodRx: new Map(), showNo: false, wiz: null,
@@ -471,10 +471,10 @@ const bEntry = b => ({ t: 'breach', b, date: b.ad, level: bLevel(b) });
 const bNew = b => !!state.lastVisit && b.ad > state.lastVisit.slice(0, 10) && daysAgo(b.ad) <= 14;
 const bMine = b => [...state.acc].some(k => breachesFor(k).some(x => x.n === b.n));
 // ---- Betrug & Phishing (Verbraucherzentrale, Watchlist Internet) -------------------
-const sEntry = x => ({ t: 'scam', s: x, date: x.d, level: 3 });
+const sEntry = x => ({ t: 'scam', s: x, date: x.d, level: sMine(x) && daysAgo(x.d) <= 7 ? 2 : 3 });
 const sMine = x => (x.b ?? []).some(k => state.acc.has(k));
 const sNew = x => !!state.lastVisit && x.d > state.lastVisit.slice(0, 10);
-const myScams = () => (state.scams ?? []).filter(x => sMine(x) && daysAgo(x.d) <= 30);
+const myScams = () => (state.scams ?? []).filter(x => (state.scamAll || sMine(x) || state.scamPick.has(x.id)) && daysAgo(x.d) <= 30);
 const sSrc = x => (x.src === 'vz' ? 'Verbraucherzentrale' : 'Watchlist Internet');
 function scamCardHtml(x) {
   const k = 's:' + x.id;
@@ -483,12 +483,17 @@ function scamCardHtml(x) {
     <h3>${esc(x.t)}</h3><p>Nicht auf Links oder Anhänge klicken. Quelle: ${sSrc(x)}</p>
     ${sMine(x) ? `<div class="tags">${x.b.filter(b => state.acc.has(b)).map(b => `<span class="tag mine">Dein Konto: ${esc(bLabel(b))}</span>`).join('')}</div>` : ''}</a>`;
 }
+function scamAddHtml(x) {
+  const brands = (x.b ?? []).filter(k => !state.acc.has(k));
+  if (state.scamAll || (!brands.length && (sMine(x) || state.scamPick.has(x.id)))) return '';
+  return `<div class="addmine"><span>Zu Meins hinzufügen:</span>${brands.map(k => `<button class="btn ghost" data-act="addAcc" data-k="${esc(k)}">+ ${esc(bLabel(k))}</button>`).join('')}${!sMine(x) && !state.scamPick.has(x.id) ? `<button class="btn ghost" data-act="scamPick" data-k="${esc(x.id)}">+ Diese Warnung</button>` : ''}<button class="btn ghost" data-act="scamAll">+ Alle Betrugswarnungen</button></div>`;
+}
 function scamDetailHtml(x) {
   const k = 's:' + x.id, mine = sMine(x);
   const via = { 'E-Mail': 'per E-Mail', SMS: 'per SMS', 'QR-Code': 'über QR-Codes', Anruf: 'per Anruf', 'Fake-Shop': 'über einen Fake-Shop', Betrug: 'online' }[x.k] ?? 'online';
   return `<button class="back" data-act="back">‹ Zurück</button>
     <div class="l-3 scam"><div class="meta"><span class="badge">Betrugswarnung</span><span>${dateDe(x.d)}</span></div>
-    <h1 id="sheetTitle">${esc(x.t)}</h1>${addAccHtml(x.b ?? [])}
+    <h1 id="sheetTitle">${esc(x.t)}</h1>${scamAddHtml(x)}
     <p class="lead">Betrüger versuchen ${via}, an Zugangsdaten, Geld oder persönliche Daten zu kommen.${mine ? ' Du hast angegeben, dort ein Konto zu haben.' : ''}</p>
     <section class="box act"><h2>Was soll ich tun?</h2><ul>
       <li>Nicht auf Links, QR-Codes oder Anhänge klicken und nicht antworten.</li>
@@ -538,6 +543,7 @@ function viewAcc() {
       <p>${!state.acc.size ? 'Wähle die Dienste, bei denen du ein Konto hast. Wir zeigen dir bekannte Datenlecks – ohne dass du eine E-Mail-Adresse angeben musst.' : open.length ? 'Bitte prüfe die Hinweise unten und ändere wo nötig dein Passwort.' : 'Für deine ausgewählten Dienste ist kein offenes Datenleck bekannt.'}</p></div></section>
     ${open.length ? `<div class="list">${[...new Map(open.map(b => [b.n, b])).values()].map(breachCardHtml).join('')}</div>` : ''}
 
+    <section class="grp"><h3>Betrugswarnungen</h3><label class="row"><span>Alle Warnungen vor Phishing und Fake-Shops in „Für mich“ zeigen<small class="sub">Sonst nur zu deinen Konten und Marken</small></span><input type="checkbox" data-opt="scamAll" ${state.scamAll ? 'checked' : ''}></label></section>
     <input class="search" id="accq" type="search" placeholder="Dienst suchen, z. B. Adobe" value="${esc(state.accQ)}" aria-label="Dienst suchen">
     ${!state.breaches ? '<p class="hint">Lädt die Liste bekannter Datenlecks …</p>' : q
       ? grpBox(`${pickAll.length} Treffer`, pickAll.map(accRow).join('')) || '<p class="empty">Kein Treffer – für diesen Dienst ist kein Datenleck bekannt.</p>'
@@ -645,6 +651,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '2.1', d: '2026-12-09', n: ['VulnCheck KEV aktiv: rund 350 weitere ausgenutzte Lücken stehen unter „Sofort handeln“', 'Betrugswarnungen lassen sich zu „Meins“ hinzufügen – einzeln, über die Marke oder alle auf einmal (auch unter Meins → Konten)', 'Einheitliche Abstände auf allen Seiten', 'Info → Datenquellen: Sortierung direkt im Kasten'] },
   { v: '2.0', d: '2026-12-09', n: ['Betrugswarnungen: Phishing-Radar der Verbraucherzentrale und Watchlist Internet – in „Für mich“, wenn es um deine Konten geht, und unter „Lücken“ (Art „Betrug“)', 'Konten: Banken, Paketdienste und Mobilfunk für passende Phishing-Warnungen', 'Neue Quellen: Adobe, SAP, Oracle, Samsung, FRITZ!, Zero Day Initiative, CERT/CC, weitere Hersteller über CSAF und optional VulnCheck KEV', 'In jeder Meldung direkt unter dem Titel: Gerät, App oder Konto mit einem Tipp zu „Meins“ hinzufügen – auch bei Datenlecks und Betrugswarnungen', 'Info → Datenquellen: jede Quelle einzeln abschaltbar, sortierbar nach Thema, Lizenz oder A bis Z (innerhalb der Gruppen alphabetisch)'] },
   { v: '1.9', d: '2026-12-09', n: ['Ruhigeres Farbschema in Grün, passend zum Logo; Warnstufen-Farben bleiben', 'Detailansicht entschlackt: kurze Zusammenfassung oben, „Was soll ich tun?“ direkt darunter, weitere Quellen aufklappbar', 'Kürzere Produktnamen in Titeln (ohne Versionsangaben und Wiederholungen)'] },
   { v: '1.8', d: '2026-12-09', n: ['„Meins“ neu geordnet: Privat, Beruflich und Konten – jeweils deine Auswahl, die 10 beliebtesten und alle von A bis Z', 'Konten werden wie Geräte und Apps per Schalter gewählt', 'Einrichtung zeigt die vier Schritte als Fortschrittsleiste; „Überspringen“ in jedem Schritt', 'In jeder Meldung: Produkt oder Hersteller mit einem Tipp zu „Meins“ hinzufügen'] },
@@ -1065,10 +1072,13 @@ function trChart(d) {
     marks.push([nthTue(y, m, 3), 'Oracle']); // Oracle seit 2026 monatlich (Critical Security Patch Update)
   }
   const pxPerDay = cw / ((r.to - r.from) / DAY);
-  for (const [t, l] of marks) {
+  let lastX = -1e9;
+  for (const [t, l] of marks.sort((p, q) => p[0] - q[0])) {
     if (t < r.from || t >= r.to) continue;
-    const xx = x(t + DAY / 2);
-    pd += `<line x1="${xx}" x2="${xx}" y1="${pt}" y2="${pt + ch}" class="pd${l === 'Oracle' ? ' or' : ''}"/>${pxPerDay > 1.2 || l === 'Patchday' && pxPerDay > 0.6 ? `<text x="${xx + 3}" y="${pt + 9}" class="pdt">${l === 'Patchday' ? (pxPerDay > 4 ? 'Patchday' : 'PD') : 'Oracle'}</text>` : ''}`;
+    const xx = x(t + DAY / 2), label = l === 'Patchday' ? (pxPerDay > 4 ? 'Patchday' : 'PD') : 'Oracle', wLbl = label.length * 5.6 + 8;
+    const show = xx - lastX > wLbl && xx + wLbl < W - pr && (pxPerDay > 1.2 || l === 'Patchday');
+    pd += `<line x1="${xx}" x2="${xx}" y1="${pt}" y2="${pt + ch}" class="pd${l === 'Oracle' ? ' or' : ''}"/>${show ? `<text x="${xx + 3}" y="${pt + 9}" class="pdt">${label}</text>` : ''}`;
+    if (show) lastX = xx;
   }
   state.trOut = out; state.trUnit = unit;
   const legend = S.keys.map(k => `<span><i style="background:${S.col(k)}"></i>${esc(S.name(k))}</span>`).join('');
@@ -1289,6 +1299,8 @@ document.addEventListener('click', e => {
   if (act === 'ctx') state.appsCtx = b.dataset.v;
   if (act === 'srcSort') { state.srcSort = b.dataset.v; store.set('srcSort', state.srcSort); }
   if (act === 'srcAll') { SRC_OFF.clear(); store.set('srcOff', []); applySources(); }
+  if (act === 'scamPick') { state.scamPick.add(b.dataset.k); store.set('scamPick', [...state.scamPick]); showToast('<span>Warnung steht jetzt in „Für mich“</span>', 3000); const y = scrollY; render(); scrollTo(0, y); route(); return; }
+  if (act === 'scamAll') { state.scamAll = !state.scamAll; store.set('scamAll', state.scamAll); if (b.closest('#sheet')) { showToast('<span>Alle Betrugswarnungen stehen jetzt in „Für mich“</span>', 3000); const y = scrollY; render(); scrollTo(0, y); route(); return; } }
   if (act === 'addAcc') { state.acc.add(b.dataset.k); store.set('acc', [...state.acc]); showToast(`<span>${esc(bLabel(b.dataset.k))} gehört jetzt zu Meins</span>`, 3000); const y = scrollY; render(); scrollTo(0, y); route(); return; }
   if (act === 'addProd' || act === 'addKw') {
     if (act === 'addProd') { state.sel.add(b.dataset.pid); saveSel(); } else { state.kw.push(b.dataset.k); saveSel(); }
@@ -1306,6 +1318,7 @@ document.addEventListener('change', e => {
   if (e.target.dataset?.ver) { saveVer(e.target); return; }
   const f = e.target.dataset?.f;
   if (f) { state.all[f] = +e.target.value; state.all.limit = 40; render(); return; }
+  if (e.target.dataset?.opt === 'scamAll') { state.scamAll = e.target.checked; store.set('scamAll', state.scamAll); const y = scrollY; render(); scrollTo(0, y); return; }
   const sk = e.target.dataset?.src;
   if (sk) { e.target.checked ? SRC_OFF.delete(sk) : SRC_OFF.add(sk); store.set('srcOff', [...SRC_OFF]); applySources(); const y = scrollY; render(); scrollTo(0, y); return; }
   const ak = e.target.dataset?.acc;

@@ -8,7 +8,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 
 - **Für mich** – nur Meldungen zu den eigenen Produkten und Konten, mit Ampel und Handlungsempfehlung
 - **Drei Warnstufen**
-  1. *Sofort handeln* – wird nachweislich angegriffen (CISA KEV, CISA-Bewertung, ENISA EUVD oder vom Hersteller bestätigt: Microsoft, Apple, Google, Palo Alto Networks, Fortinet)
+  1. *Sofort handeln* – wird nachweislich angegriffen (CISA KEV, VulnCheck KEV, CISA-Bewertung, ENISA EUVD oder vom Hersteller bestätigt: Microsoft, Apple, Google, Adobe, Palo Alto Networks, Fortinet)
   2. *Zeitnah aktualisieren* – CVSS ≥ 9 bzw. Herstellereinstufung „kritisch“, EPSS ≥ 10 % oder öffentlicher Angriffscode
   3. *Im Blick behalten* – CVSS 7–8,9 bzw. „hoch“ (bei wichtigen Unternehmensplattformen auch mittlere Lücken)
 - **Lücken** – alle Meldungen mit Filtern (Art, Stufe inkl. „Angriffscode“, Zeitraum, Status), Sortierung; Hersteller oder Produkt direkt aus einer Meldung zu „Meins“ hinzufügen
@@ -16,7 +16,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 - **Meins** – Privat / Beruflich / Konten, je Bereich: deine Auswahl, Top 10, alle von A bis Z; optionale Version je Produkt; eigene Suchbegriffe
 - **Konten** – bekannte Datenlecks bei genutzten Diensten, Passwort-Check (k-Anonymität)
 - **Betrugswarnungen** – Phishing-Mails/-SMS und Fake-Shops; in „Für mich“, wenn eine deiner Marken (Bank, Paketdienst, Shop) betroffen ist, sonst unter „Lücken“ → Art „Betrug“
-- **Datenquellen einzeln abschaltbar** (Info) – Meldungen, Einstufungen und Verweise der Quelle verschwinden, nur auf diesem Gerät
+- **Datenquellen einzeln abschaltbar** (Info) – Meldungen, Einstufungen und Verweise der Quelle verschwinden, nur auf diesem Gerät; Liste sortierbar nach Thema, Lizenz oder A bis Z
 - Einrichtung in 4 Schritten mit Fortschrittsanzeige (jederzeit überspringbar); Erledigt/Anheften (Wischen, Knöpfe, Tastatur); 12 Monate Rückschau
 - Kein Konto, keine Cookies – Auswahl und Markierungen bleiben im Browser; anonyme Statistik per Cloudflare Web Analytics (abschaltbar)
 
@@ -28,7 +28,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | `data/catalog.json` | Produktkatalog: Zuordnungsregeln und Update-Hinweise |
 | `scripts/build-feed.mjs` | Holt alle Quellen, ordnet zu, schreibt die Daten |
 | `scripts/bump.sh` | Versionsnummer an CSS/JS erhöhen (nach jeder Änderung an der Oberfläche) |
-| `.github/workflows/feed.yml` | Läuft etwa alle 15 Minuten (stößt sich selbst an; `FEED_CHAIN=off` stoppt das) |
+| `.github/workflows/feed.yml` | Läuft etwa alle 15 Minuten (stößt sich selbst an; `FEED_CHAIN=off` stoppt das). Secret `VULNCHECK_TOKEN` (kostenloser VulnCheck-Community-Schlüssel) für VulnCheck KEV |
 | Branch `data` | Erzeugte Daten, wird bei jedem Lauf ohne Verlauf ersetzt: `feed.json` (Liste), `feed-dev.json` (Open-Source-Pakete), `d/NN.json` (Details), `breaches.json` (Datenlecks) |
 
 ## Datenquellen
@@ -65,7 +65,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | Juniper, Broadcom/VMware, Atlassian, GitLab (CSAF, sofern angeboten) | je Anbieter | nur Kennung, Einstufung, Link |
 | [Zero Day Initiative](https://www.zerodayinitiative.com/advisories/published/) (RSS) | © Trend Micro | nur Kennung + Link |
 | [CERT/CC Vulnerability Notes](https://kb.cert.org/vuls/) | keine Lizenz veröffentlicht | nur Kennung + Link |
-| [VulnCheck KEV](https://vulncheck.com/kev) (optional) | frei mit Quellenangabe | „ausgenutzt“ – nur mit Secret `VULNCHECK_TOKEN` |
+| [VulnCheck KEV](https://vulncheck.com/kev) | frei mit deutlicher Quellenangabe | „ausgenutzt“, 1× täglich; braucht das Secret `VULNCHECK_TOKEN` (ohne wird die Quelle übersprungen) |
 | [Phishing-Radar der Verbraucherzentrale](https://www.verbraucherzentrale.de/phishing-radar) (über Mastodon-RSS) | keine Lizenz veröffentlicht | nur erkannte Marke, Datum, Link |
 | [Watchlist Internet](https://www.watchlist-internet.at/) (RSS) | keine Lizenz veröffentlicht | nur Titel, Datum, Link |
 | [Ubuntu Security Notices](https://ubuntu.com/security/notices) | CC BY-SA 4.0 | nur Kennung, Paketname, Link |
