@@ -189,7 +189,7 @@ function simpleCard(e) {
     todo = doWhat(lv, name); fresh = isNew(it);
   }
   return `<a class="card s l-${lv}${allIn(state.pin, ids) ? ' pinned' : ''}${allIn(state.ack, ids) ? ' done' : ''}" data-key="${esc(key)}" href="${href}">${cact(key, ids)}
-    <span class="ic">${svg(icon)}</span><span class="tx"><span class="t1">${esc(title)}${flags(its, fresh)}</span><span class="t2">${esc(todo)} · ${e.t === 'breach' ? (daysAgo(e.b.ad) <= 60 ? 'bekannt ' + dateDe(e.b.ad) : 'Leck von ' + e.b.bd.slice(0, 4)) : dateDe(e.date)}</span></span></a>`;
+    <span class="ic">${svg(icon)}</span><span class="tx"><span class="t1">${esc(title)}${flags(its, fresh)}</span><span class="t2">${esc(todo)} · ${e.t === 'breach' ? (daysAgo(e.b.ad) <= 60 ? 'bekannt ' + dateDe(e.b.ad) : 'Leck von ' + e.b.bd.slice(0, 4)) : dateDe(e.date ?? its[0]?.date)}</span></span></a>`;
 }
 function cardHtml(e) {
   if (!state.expert) return simpleCard(e);
@@ -460,6 +460,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '1.0.2', d: '2026-12-09', n: ['Behoben: „Invalid Date“ bei einzelnen Lücken in Sammelmeldungen'] },
   { v: '1.0.1', d: '2026-12-09', n: ['Behoben: Nach einem Update konnte die Darstellung kaputt aussehen, weil der Browser alte Stildateien verwendete'] },
   { v: '1.0', d: '2026-12-09', n: ['Einfache Ansicht als Standard: pro Meldung nur Symbol, Titel und „Was tun?“; alle Kennzahlen in der Detailansicht oder in der Experten-Ansicht', 'Startseite als Ampel: „Alles gut“ oder „x Dinge zu tun“, die wichtigsten drei zuerst', '„Meine Apps“ und „Meine Konten“ zusammengeführt zu „Meins“', 'Einrichtung mit viertem Schritt „Wo hast du Konten?“', 'Hinweise erscheinen nur bei den ersten Besuchen'] },
   { v: '0.10', d: '2026-12-09', n: ['„Für mich“ zeigt Schwachstellen und Datenlecks deiner Konten in einer Liste – nach Dringlichkeit sortiert', 'Tab „Alle“ heißt jetzt „Lücken“ und enthält auf Wunsch auch Datenlecks (Filter „Art“)', 'Datenlecks haben eine eigene Detailansicht und lassen sich wie Schwachstellen wischen, anheften und erledigen', 'Tab „Konten“ heißt jetzt „Meine Konten“'] },
