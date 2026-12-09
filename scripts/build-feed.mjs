@@ -55,7 +55,8 @@ const oldMeta = (await readData('feed.json', null))?.meta ?? (await readJson('da
 const old = { meta: oldMeta, items: (await readData('items.json', null)) ?? (await readJson('data/feed.json', { items: [] })).items };
 const oldById = new Map(old.items.map(i => [i.id, i]));
 const items = new Map();
-const put = it => { it.seen = oldById.get(it.id)?.seen ?? now.toISOString(); items.set(it.id, it); };
+// Nachgeladene ältere Meldungen nicht als „neu“ markieren
+const put = it => { it.seen = oldById.get(it.id)?.seen ?? (it.date < new Date(now - 3 * DAY).toISOString().slice(0, 10) ? it.date + 'T00:00:00.000Z' : now.toISOString()); items.set(it.id, it); };
 
 // ---- 1) CISA KEV -----------------------------------------------------------
 const kev = await getJson(KEV_URL);
@@ -76,7 +77,9 @@ for (const v of kev.vulnerabilities) {
 // ---- 2) Neue kritische CVEs --------------------------------------------------
 // Aufbewahrung: alle Quellen 365 Tage, Älteres fällt weg
 const keepFrom = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
-for (const i of old.items) if ((i.src === 'cve' || i.src === 'ghsa') && !items.has(i.id) && i.date >= keepFrom) items.set(i.id, i);
+for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) items.set(i.id, i);
+// Grundstufe ohne Aufwertungen (EPSS, Angriffscode, Herstellerangaben)
+const baseLevel = it => it.base ?? (it.cvss >= 9 ? 2 : 3);
 
 let since = old.meta.cveSince ?? new Date(now - FIRST_RUN_DAYS * DAY).toISOString();
 let newest = since, scanned = 0, failed = 0;
@@ -87,12 +90,17 @@ try {
     if (d.fetchTime <= since) continue;
     if (d.fetchTime > newest) newest = d.fetchTime;
     for (const n of d.new ?? []) if (!items.has(n.cveId) && /^https:\/\/raw\.githubusercontent\.com\/CVEProject\/cvelistV5\//.test(n.githubLink)) todo.set(n.cveId, n.githubLink);
+    for (const n of d.updated ?? []) if (items.has(n.cveId) && /^https:\/\/raw\.githubusercontent\.com\/CVEProject\/cvelistV5\//.test(n.githubLink)) todo.set(n.cveId, n.githubLink);
   }
   const queue = [...todo.entries()];
   scanned = queue.length;
   const worker = async () => {
     for (let e; (e = queue.pop());) {
-      try { const it = fromCve(await getJson(e[1], 2)); if (it) put(it); } catch { failed++; }
+      try {
+        const rec = await getJson(e[1], 2), known = items.get(e[0]);
+        if (known) { known.ssvc = ssvcOf(rec); continue; }
+        const it = fromCve(rec); if (it) put(it);
+      } catch { failed++; }
     }
   };
   await Promise.all(Array.from({ length: 12 }, worker));
@@ -168,7 +176,7 @@ for (const p of catalog.products.filter(p => p.allSev && p.nvdKeyword && !backfi
   console.log(`Nachlauf 12 Monate: ${added} übernommen, noch ${st.queue.length} zu prüfen, ${st.todo.length} NVD-Abfragen offen${st.done ? ' – abgeschlossen' : ''}`);
 }
 
-function fromCve(rec) {
+function fromCve(rec, exploited = false) {
   if (rec?.cveMetadata?.state !== 'PUBLISHED') return null;
   const cna = rec.containers?.cna ?? {}, adp = rec.containers?.adp ?? [];
   let cvss = 0;
@@ -184,8 +192,8 @@ function fromCve(rec) {
   const products = matchItem({ vendor, product, aff: affAll, title: clean(cna.title, 240), src: 'cve' });
   // Produkte mit allSev (z. B. ServiceNow): alle Lücken, auch mittlere – sonst ab CVSS 7
   const allSev = products.some(p => ALL_SEV.has(p));
-  if (cvss < 7 && !allSev) return null;
-  if (cvss < 9 && !products.length) return null;
+  if (!exploited && cvss < 7 && !allSev) return null;
+  if (!exploited && cvss < 9 && !products.length) return null;
   const cwes = [...new Set([cna, ...adp].flatMap(c => c.problemTypes ?? []).flatMap(p => p.descriptions ?? []).map(d => d.cweId).filter(Boolean))].slice(0, 4);
   return {
     id: rec.cveMetadata.cveId, src: 'cve', level: cvss >= 9 ? 2 : 3, cvss: cvss || null,
@@ -193,8 +201,17 @@ function fromCve(rec) {
     vendor, product, title: clean(cna.title, 200), desc: desc.slice(0, 450),
     exploited: false, ransomware: false, due: null, cwes,
     links: (cna.references ?? []).map(r => r.url).filter(u => /^https:\/\//.test(u)).slice(0, 4),
-    aff: affAll, ver, products,
+    aff: affAll, ver, products, ssvc: ssvcOf(rec),
   };
+}
+// CISA-Bewertung (Vulnrichment, CC0) im CVE-Datensatz: Ausnutzung none | poc | active
+function ssvcOf(rec) {
+  for (const a of rec?.containers?.adp ?? []) for (const m of a.metrics ?? []) {
+    if (m.other?.type !== 'ssvc') continue;
+    const ex = (m.other.content?.options ?? []).find(o => o.Exploitation)?.Exploitation;
+    if (ex) return String(ex).toLowerCase();
+  }
+  return 'none';
 }
 // Betroffene Versionen kompakt: [Produkt, ab Version, '<' | '<=' | '', bis Version]
 function verOf(cna) {
@@ -214,7 +231,7 @@ function verOf(cna) {
 // ---- Ältere Meldungen ohne vollständige Produktliste einmalig nachladen
 {
   const cveUrl = id => { const [, y, n] = id.split('-'); return `https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/${y}/${Math.floor(+n / 1000)}xxx/${id}.json`; };
-  for (const it of items.values()) if (it.src === 'kev') { const o = oldById.get(it.id); if (o?.ver) { it.ver = o.ver; it.aff = o.aff; } }
+  for (const it of items.values()) if (it.src === 'kev') { const o = oldById.get(it.id); if (o?.ver) { it.ver = o.ver; it.aff = o.aff; } if (o?.ssvc) it.ssvc = o.ssvc; }
   const queue = [...items.values()].filter(i => (i.src === 'cve' && (!i.aff || !i.ver)) || (i.src === 'kev' && !i.ver));
   let done = 0;
   const worker = async () => {
@@ -230,6 +247,12 @@ function verOf(cna) {
   };
   await Promise.all(Array.from({ length: 12 }, worker));
   if (done) console.log(`Produktlisten nachgeladen: ${done}`);
+  // CISA-Bewertung für ältere Meldungen einmalig nachladen (max. 2500 je Lauf)
+  const sq = [...items.values()].filter(i => (i.src === 'cve' || i.src === 'kev') && !i.ssvc).slice(0, 2500);
+  let sd = 0; const t0 = Date.now();
+  const sw = async () => { for (let it; (it = sq.pop()) && Date.now() - t0 < 4 * 60000;) { try { it.ssvc = ssvcOf(await getJson(cveUrl(it.id), 2)); sd++; } catch { /* nächster Lauf */ } } };
+  await Promise.all(Array.from({ length: 16 }, sw));
+  if (sd) console.log(`CISA-Bewertung nachgeladen: ${sd}, offen ${[...items.values()].filter(i => (i.src === 'cve' || i.src === 'kev') && !i.ssvc).length}`);
 }
 
 // ---- Zuordnung bei jedem Lauf neu berechnen (Katalog kann sich geändert haben)
@@ -483,6 +506,181 @@ try {
   stat.certat = `${n} Verweise`;
 } catch (e) { stat.certat = 'Fehler: ' + e.message; }
 
+// e) Mozilla Security Advisories (MPL 2.0): Firefox/Thunderbird – auch Lücken ohne CVSS-Wert
+try {
+  const st = S('mozilla'); st.next ??= {}; let n = 0, created = 0;
+  const MON = { january: 0, february: 1, march: 2, april: 3, may: 4, june: 5, july: 6, august: 7, september: 8, october: 9, november: 10, december: 11 };
+  const deDate = t => { const m = String(t).trim().match(/^(\w+)\s+(\d+),\s*(\d{4})/); return m && MON[m[1].toLowerCase()] != null ? new Date(Date.UTC(+m[3], MON[m[1].toLowerCase()], +m[2])).toISOString().slice(0, 10) : ''; };
+  for (const y of [now.getUTCFullYear() - 1, now.getUTCFullYear()]) {
+    let k = st.next[y] ?? 1, miss = 0;
+    while (timeLeft() && miss < 3) {
+      const id = `mfsa${y}-${String(k + miss).padStart(2, '0')}`;
+      const r = await fetch(`https://raw.githubusercontent.com/mozilla/foundation-security-advisories/master/announce/${y}/${id}.yml`, { signal: AbortSignal.timeout(30000) });
+      if (r.status === 404) { miss++; continue; }
+      if (!r.ok) throw new Error(`${r.status} ${id}`);
+      const txt = await r.text(); k += miss + 1; miss = 0; st.next[y] = k; n++;
+      const d = deDate(txt.match(/^announced:\s*(.+)$/m)?.[1]);
+      if (!d || d < yearAgo.toISOString().slice(0, 10)) continue;
+      const fixed = [...(txt.match(/^fixed_in:\s*\n((?:\s*-\s*.+\n)+)/m)?.[1] ?? '').matchAll(/-\s*(.+)/g)].map(m => m[1].trim()).slice(0, 4);
+      const prods = fixed.map(f => { const m = f.match(/^(.*?)\s+([\d.]+(?:esr)?)$/i); return m ? [m[1], m[2]] : [f, '']; });
+      const u = `https://www.mozilla.org/en-US/security/advisories/${id}/`;
+      const lines = txt.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        const cve = lines[i].match(/^\s{2}(CVE-\d{4}-\d+):\s*$/)?.[1];
+        if (!cve) continue;
+        let title = '', imp = '';
+        for (let j = i + 1; j < lines.length && /^\s{4}/.test(lines[j]); j++) {
+          const t = lines[j].match(/^\s{4}title:\s*(.+)$/)?.[1]; if (t) title = t.replace(/^['"]|['"]$/g, '');
+          const p = lines[j].match(/^\s{4}impact:\s*(\w+)/)?.[1]; if (p) imp = p.toLowerCase();
+        }
+        addRef(cve, { s: 'mozilla', id: `MFSA ${y}-${String(k - 1).padStart(2, '0')}`, u, sev: sevDe(imp), fix: fixed, d });
+        const ex = items.get(cve);
+        if (ex?.src === 'moz') {
+          ex.aff = [...new Set([...ex.aff, ...prods.map(p => p[0])])]; ex.product = ex.aff.join(', ');
+          ex.ver = [...ex.ver, ...prods.filter(p => p[1]).map(p => [p[0], '', '<', p[1]])].slice(0, 12); ex.products = matchItem(ex);
+          if (imp === 'critical' && ex.base === 3) ex.level = ex.base = 2;
+        } else if ((imp === 'critical' || imp === 'high') && !ex) {
+          const it = {
+            id: cve, src: 'moz', level: imp === 'critical' ? 2 : 3, base: imp === 'critical' ? 2 : 3, cvss: null, date: d,
+            vendor: 'Mozilla', product: [...new Set(prods.map(p => p[0]))].join(', '), title: clean(title, 200), desc: '',
+            exploited: false, ransomware: false, due: null, cwes: [], links: [u],
+            aff: [...new Set(prods.map(p => p[0]))], ver: prods.filter(p => p[1]).map(p => [p[0], '', '<', p[1]]),
+          };
+          it.products = matchItem(it);
+          if (it.products.length) { put(it); created++; }
+        }
+      }
+    }
+  }
+  stat.mozilla = `${n} Advisories, ${created} neu`;
+} catch (e) { stat.mozilla = 'Fehler: ' + e.message; }
+
+// f) Android-Sicherheitsbulletins (CC BY 4.0) über OSV, 1× täglich
+try {
+  const st = S('android'), day = now.toISOString().slice(0, 10);
+  if (st.day !== day) {
+    const { execSync } = await import('node:child_process');
+    const dir = '/tmp/osv-android';
+    execSync(`rm -rf ${dir} && mkdir -p ${dir} && curl -sSfL --max-time 180 -o ${dir}/all.zip https://osv-vulnerabilities.storage.googleapis.com/Android/all.zip && unzip -qo ${dir}/all.zip -d ${dir}/x`);
+    const { readdir } = await import('node:fs/promises');
+    const rank = { critical: 4, high: 3, moderate: 2, medium: 2, low: 1 };
+    let n = 0, created = 0;
+    for (const f of await readdir(`${dir}/x`)) {
+      if (!f.endsWith('.json')) continue;
+      const v = JSON.parse(await readFile(`${dir}/x/${f}`, 'utf8'));
+      const d = String(v.published ?? '').slice(0, 10);
+      if (!d || d < yearAgo.toISOString().slice(0, 10) || v.withdrawn) continue;
+      const cve = (v.aliases ?? []).find(a => /^CVE-/.test(a)) ?? (/^CVE-/.test(v.id) ? v.id : null);
+      if (!cve) continue;
+      let sev = '';
+      for (const a of v.affected ?? []) for (const s of [a.ecosystem_specific?.severity, a.database_specific?.severity, v.database_specific?.severity]) if (s && (rank[String(s).toLowerCase()] ?? 0) > (rank[sev] ?? 0)) sev = String(s).toLowerCase();
+      const pk = [...new Set((v.affected ?? []).map(a => a.package?.name).filter(Boolean))].slice(0, 3);
+      const av = [...new Set((v.affected ?? []).flatMap(a => a.versions ?? []))].slice(0, 8);
+      const u = (v.references ?? []).find(r => /source\.android\.com/.test(r.url ?? ''))?.url ?? 'https://source.android.com/docs/security/bulletin';
+      addRef(cve, { s: 'android', id: v.id, u, sev: sevDe(sev), pk, av, d }); n++;
+      if ((sev === 'critical' || sev === 'high') && !items.has(cve)) {
+        const pixel = pk.some(p => /pixel/i.test(p)) || /pixel/i.test(u);
+        const it = {
+          id: cve, src: 'android', level: sev === 'critical' ? 2 : 3, base: sev === 'critical' ? 2 : 3, cvss: null, date: d,
+          vendor: 'Google', product: pixel ? 'Pixel' : 'Android', title: `${pixel ? 'Pixel' : 'Android'}: Lücke in ${pk.join(', ') || 'System'}`, desc: '',
+          exploited: false, ransomware: false, due: null, cwes: [], links: [u],
+          aff: [pixel ? 'Pixel' : 'Android'], ver: av.map(x => ['Android', x, '', '']),
+        };
+        it.products = matchItem(it);
+        if (it.products.length) { put(it); created++; }
+      }
+    }
+    st.day = day;
+    stat.android = `${n} Einträge, ${created} neu`;
+  } else stat.android = 'heute schon geladen';
+} catch (e) { stat.android = 'Fehler: ' + e.message; }
+
+// g) EU-Schwachstellendatenbank EUVD (ENISA): nur Kennung, Link und „wird ausgenutzt“, 1× täglich
+try {
+  const st = S('euvd'), day = now.toISOString().slice(0, 10);
+  if (st.day !== day) {
+    let n = 0, page = 0, total = Infinity, base = null;
+    const exp = [];
+    while (page * 100 < total && page < 60 && timeLeft()) {
+      let j = null;
+      for (const ep of base ? [base] : ['search', 'vulnerabilities']) {
+        const r = await fetch(`https://euvdservices.enisa.europa.eu/api/${ep}?exploited=true&size=100&page=${page}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(60000) });
+        if (r.ok) { j = await r.json(); base = ep; break; }
+      }
+      if (!j) throw new Error('API nicht erreichbar');
+      total = j.total ?? 0;
+      for (const v of j.items ?? []) {
+        const cves = [...new Set(String(v.aliases ?? '').match(/CVE-\d{4}-\d+/g) ?? [])];
+        for (const cve of cves) {
+          const prev = (R.cves[cve] ?? []).find(r => r.s === 'euvd');
+          addRef(cve, { s: 'euvd', id: v.id, u: `https://euvd.enisa.europa.eu/vulnerability/${v.id}`, ex: true, d: prev?.d ?? day });
+          const pub = new Date(v.datePublished ?? v.dateUpdated ?? 0);
+          if (!items.has(cve) && !isNaN(pub) && pub >= yearAgo) exp.push(cve);
+          n++;
+        }
+      }
+      page++;
+    }
+    // Ausgenutzte Lücken, die wir noch nicht kennen: Datensatz aus der CVE-Liste holen
+    let created = 0;
+    for (const cve of [...new Set(exp)].slice(0, 300)) {
+      const [, y, num] = cve.split('-');
+      try {
+        const it = fromCve(await getJson(`https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/${y}/${Math.floor(+num / 1000)}xxx/${cve}.json`, 2), true);
+        if (it) { put(it); created++; }
+      } catch { /* */ }
+    }
+    st.day = day;
+    stat.euvd = `${n} ausgenutzte Lücken, ${created} neu`;
+  } else stat.euvd = 'heute schon geladen';
+} catch (e) { stat.euvd = 'Fehler: ' + e.message; }
+
+// h) Ubuntu Security Notices: nur Kennung, Pakete und Link (Fakten, CC BY-SA 4.0)
+try {
+  const st = S('ubuntu'); let n = 0;
+  const since = st.since ?? yearAgo.toISOString();
+  let newest = since;
+  for (let off = 0; off < 3000 && timeLeft(); off += 100) {
+    const j = await getJson(`https://ubuntu.com/security/notices.json?limit=100&offset=${off}&order=newest`, 2);
+    const arr = j.notices ?? [];
+    if (!arr.length) break;
+    let older = false;
+    for (const x of arr) {
+      const pub = String(x.published ?? '');
+      if (pub && pub <= since) { older = true; continue; }
+      if (pub > newest) newest = pub;
+      const cves = [...new Set([...(x.cves_ids ?? []), ...(x.cves ?? []).map(c => typeof c === 'string' ? c : c.id)].filter(c => /^CVE-/.test(c ?? '')))];
+      const pk = [...new Set(Object.values(x.release_packages ?? {}).flat().map(p => p?.name).filter(Boolean))].slice(0, 4);
+      for (const cve of cves) addRef(cve, { s: 'ubuntu', id: x.id, u: `https://ubuntu.com/security/notices/${x.id}`, pk, d: pub.slice(0, 10) });
+      n++;
+    }
+    if (older) break;
+  }
+  st.since = newest;
+  stat.ubuntu = `${n} Hinweise`;
+} catch (e) { stat.ubuntu = 'Fehler: ' + e.message; }
+
+// i) Debian Security Advisories (DSA): nur Kennung, Paket, behobene Version und Link, 1× täglich
+try {
+  const st = S('debian'), day = now.toISOString().slice(0, 10);
+  if (st.day !== day) {
+    const txt = await getText('https://salsa.debian.org/security-tracker-team/security-tracker/-/raw/master/data/DSA/list');
+    let n = 0, cur = null;
+    const keep = yearAgo.toISOString().slice(0, 10);
+    const flush = () => { if (cur && cur.d >= keep) { for (const cve of cur.cves) addRef(cve, { s: 'debian', id: cur.id, u: `https://security-tracker.debian.org/tracker/${cur.id}`, pk: [cur.pk], fix: cur.fix.slice(0, 3), d: cur.d }); n++; } };
+    for (const line of txt.split('\n')) {
+      const h = line.match(/^\[(\d{1,2} \w{3} \d{4})\]\s+(DSA-[\d-]+)\s+(\S+)/);
+      if (h) { flush(); const dt = new Date(h[1] + ' UTC'); cur = { d: isNaN(dt) ? '' : dt.toISOString().slice(0, 10), id: h[2], pk: h[3], cves: [], fix: [] }; if (cur.d && cur.d < keep) { cur = null; break; } continue; }
+      if (!cur) continue;
+      const c = line.match(/^\s+\{(.+)\}/); if (c) cur.cves.push(...(c[1].match(/CVE-\d{4}-\d+/g) ?? []));
+      const f = line.match(/^\s+\[(\w+)\]\s+-\s+(\S+)\s+(\S+)/); if (f) cur.fix.push(`${f[1]}: ${f[2]} ${f[3]}`);
+    }
+    flush();
+    st.day = day;
+    stat.debian = `${n} DSA`;
+  } else stat.debian = 'heute schon geladen';
+} catch (e) { stat.debian = 'Fehler: ' + e.message; }
+
 // Aufräumen (365 Tage) und an Meldungen hängen
 {
   const keep = yearAgo.toISOString().slice(0, 10);
@@ -492,11 +690,14 @@ try {
   }
   for (const it of items.values()) {
     const refs = R.cves[it.id];
-    if (!refs) { delete it.refs; if (it.why === 'msrc') { it.level = it.cvss >= 9 ? 2 : 3; it.exploited = false; delete it.why; } continue; }
+    if (!refs) { delete it.refs; if (it.why === 'msrc' || it.why === 'euvd') { it.level = baseLevel(it); it.exploited = false; delete it.why; } continue; }
     it.refs = refs;
     const ms = refs.find(r => r.s === 'msrc');
     if (ms?.pn?.length) it.aff = [...new Set([...(it.aff ?? []), ...ms.pn])].slice(0, 25);
     if (ms?.ex && it.level !== 1) { it.level = 1; it.exploited = true; it.why = 'msrc'; }
+    const eu = refs.find(r => r.s === 'euvd');
+    if (eu?.ex && it.level !== 1) { it.level = 1; it.exploited = true; it.why = 'euvd'; }
+    if (it.why === 'euvd' && !eu) { it.level = baseLevel(it); it.exploited = false; delete it.why; }
   }
   await writeData('refs.json', R);
   console.log('Quellen:', Object.entries(stat).map(([k, v]) => `${k}: ${v}`).join(' · '));
@@ -533,7 +734,7 @@ let epssOk = 0, epssFail = 0;
   // Hohe Angriffswahrscheinlichkeit hebt eine Lücke auf "Zeitnah aktualisieren"
   for (const it of all) {
     if (it.level === 3 && it.epss >= 0.1) { it.level = 2; it.why = 'epss'; }
-    else if (it.why === 'epss' && !(it.epss >= 0.1)) { it.level = it.cvss >= 9 ? 2 : 3; delete it.why; }
+    else if (it.why === 'epss' && !(it.epss >= 0.1)) { it.level = baseLevel(it); delete it.why; }
   }
 }
 
@@ -550,17 +751,41 @@ let epssOk = 0, epssFail = 0;
         if (!id) continue;
         for (const cve of new Set(line.match(/CVE-\d{4}-\d{4,}/g) ?? [])) (map[cve] ??= []).push(+id);
       }
-      xp = { day, cves: map };
-      await writeData('xp.json', xp);
+      xp = { ...(xp ?? {}), day, cves: map };
       console.log(`Exploit-DB: ${Object.keys(map).length} CVEs mit öffentlichem Angriffscode`);
     } catch (e) { console.warn('Exploit-DB nicht geladen:', e.message); }
+    // Metasploit (BSD-3-Clause): Modulnamen je CVE
+    try {
+      const mods = await getJson('https://raw.githubusercontent.com/rapid7/metasploit-framework/master/db/modules_metadata_base.json', 2);
+      const msf = {};
+      for (const m of Object.values(mods)) {
+        if (!['exploit', 'auxiliary'].includes(m.type)) continue;
+        for (const ref of m.references ?? []) { const c = String(ref).match(/^CVE-(\d{4}-\d+)$/i); if (c) (msf['CVE-' + c[1]] ??= []).push(m.fullname); }
+      }
+      xp = { ...(xp ?? {}), day, msf };
+      console.log(`Metasploit: ${Object.keys(msf).length} CVEs`);
+    } catch (e) { console.warn('Metasploit nicht geladen:', e.message); }
+    // Nuclei-Vorlagen (MIT): Prüfvorlage je CVE
+    try {
+      const txt = await getText('https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/cves.json');
+      const nuc = {};
+      for (const line of txt.split('\n')) { try { const j = JSON.parse(line); if (/^CVE-/.test(j.ID ?? '')) nuc[j.ID.toUpperCase()] = j.file_path; } catch { /* */ } }
+      xp = { ...(xp ?? {}), day, nuc };
+      console.log(`Nuclei: ${Object.keys(nuc).length} CVEs`);
+    } catch (e) { console.warn('Nuclei nicht geladen:', e.message); }
+    if (xp) await writeData('xp.json', xp);
   }
   for (const it of items.values()) {
-    const ids = xp?.cves?.[it.id];
+    const ids = xp?.cves?.[it.id], msf = xp?.msf?.[it.id], nuc = xp?.nuc?.[it.id];
     if (ids?.length) it.xp = [...new Set(ids)].sort((a, b) => b - a).slice(0, 3); else delete it.xp;
+    const xs = [ids?.length && 'edb', msf?.length && 'msf', nuc && 'nuc', it.ssvc === 'poc' && 'poc'].filter(Boolean);
+    if (xs.length) { it.xs = xs; it.xl = { msf: msf?.slice(0, 2), nuc }; } else { delete it.xs; delete it.xl; }
+    // Laut CISA aktiv ausgenutzt (noch nicht im KEV-Katalog) -> "Sofort handeln"
+    if (it.ssvc === 'active' && it.level !== 1) { it.level = 1; it.exploited = true; it.why = 'cisa'; }
+    else if (it.why === 'cisa' && it.ssvc !== 'active') { it.level = baseLevel(it); it.exploited = false; delete it.why; }
     // Öffentlicher Angriffscode hebt eine schwere Lücke auf "Zeitnah aktualisieren"
-    if (it.level === 3 && it.xp) { it.level = 2; it.why = 'xp'; }
-    else if (it.why === 'xp' && !it.xp) { it.level = it.cvss >= 9 || it.epss >= 0.1 ? 2 : 3; delete it.why; }
+    if (it.level === 3 && it.xs) { it.level = 2; it.why = 'xp'; }
+    else if (it.why === 'xp' && !it.xs) { it.level = baseLevel(it) === 2 || it.epss >= 0.1 ? 2 : 3; delete it.why; }
   }
 }
 
@@ -583,7 +808,7 @@ const feed = {
     generated: now.toISOString(), cveSince: newest, backfilled: [...backfilled], backfillVersion: 2,
     epssDay: epssOk && epssFail === 0 ? epssDay : (fullEpss ? old.meta.epssDay ?? null : epssDay),
     kevVersion: kev.catalogVersion, kevReleased: kev.dateReleased,
-    counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length, wid: list.filter(i => i.wid).length, dev: list.filter(i => i.src === 'ghsa').length, xp: list.filter(i => i.xp).length },
+    counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length, wid: list.filter(i => i.wid).length, dev: list.filter(i => i.src === 'ghsa').length, xp: list.filter(i => i.xs).length, moz: list.filter(i => i.src === 'moz').length, android: list.filter(i => i.src === 'android').length },
   },
   items: list,
 };
@@ -592,14 +817,14 @@ const shard = id => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(
 const slim = it => {
   const o = { id: it.id, src: it.src, level: it.level, date: it.date, vendor: it.vendor, product: it.product, title: it.title.slice(0, 140),
     cvss: it.cvss ?? null, products: it.products, seen: it.seen, k: effectKind(it) };
-  for (const f of ['epss', 'epssPct', 'why', 'eco', 'xp']) if (it[f] != null) o[f] = it[f];
+  for (const f of ['epss', 'epssPct', 'why', 'eco', 'xp', 'xs']) if (it[f] != null) o[f] = it[f];
   if (it.exploited) o.exploited = true; if (it.ransomware) o.ransomware = true;
   if (it.products.length) { if (it.aff?.length) o.aff = it.aff; if (it.ver?.length) o.ver = it.ver; }
   if (it.wid) o.w = 1; if (it.refs?.length) o.r = it.refs.length;
   return o;
 };
 const shards = {};
-for (const it of list) (shards[shard(it.id)] ??= {})[it.id] = { desc: it.desc, links: it.links, cwes: it.cwes, due: it.due, wid: it.wid, refs: it.refs };
+for (const it of list) (shards[shard(it.id)] ??= {})[it.id] = { desc: it.desc, links: it.links, cwes: it.cwes, due: it.due, wid: it.wid, refs: it.refs, xl: it.xl };
 await writeData('items.json', list);
 await writeData('feed.json', { meta: feed.meta, items: list.filter(i => i.src !== 'ghsa').map(slim) });
 await writeData('feed-dev.json', { items: list.filter(i => i.src === 'ghsa').map(slim) });

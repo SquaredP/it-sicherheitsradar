@@ -38,6 +38,14 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | [CERT-EU](https://cert.europa.eu/) | CC BY 4.0 | Titel, Link |
 | [Have I Been Pwned](https://haveibeenpwned.com/) | CC BY 4.0 | Datenlecks, Passwort-Check |
 | [Exploit-DB](https://gitlab.com/exploit-database/exploitdb) | GPL v2 | nur Kennung „Angriffscode öffentlich“ |
+| [Metasploit](https://github.com/rapid7/metasploit-framework) | BSD-3-Clause | Modulname → „Angriffscode öffentlich“ |
+| [Nuclei-Vorlagen](https://github.com/projectdiscovery/nuclei-templates) | MIT | Vorlagenpfad → „Angriffscode öffentlich“ |
+| [CISA Vulnrichment](https://github.com/cisagov/vulnrichment) | CC0 1.0 | Bewertung „PoC“ / „aktiv ausgenutzt“ |
+| [Mozilla Security Advisories](https://github.com/mozilla/foundation-security-advisories) | MPL 2.0 | Firefox/Thunderbird: Einstufung, behobene Version, Titel |
+| [Android-Sicherheitsbulletins](https://source.android.com/docs/security/bulletin) über [OSV](https://osv.dev/) | CC BY 4.0 | Einstufung, Android-Versionen, Link |
+| [EUVD (ENISA)](https://euvd.enisa.europa.eu/) | keine Datenlizenz veröffentlicht | nur Kennung „wird ausgenutzt“ + Link |
+| [Ubuntu Security Notices](https://ubuntu.com/security/notices) | CC BY-SA 4.0 | nur Kennung, Paketname, Link |
+| [Debian Security Tracker](https://security-tracker.debian.org/) | keine Lizenz veröffentlicht | nur Kennung, Paket, behobene Version, Link |
 | [Microsoft Security Update Guide](https://msrc.microsoft.com/update-guide) | keine Lizenz veröffentlicht | nur Fakten + Link |
 | [Siemens ProductCERT](https://www.siemens.com/cert) | Siemens-Bedingungen, Link Pflicht | Kennung, Einstufung, Link |
 | [BSI / CERT-Bund](https://wid.cert-bund.de/) | Texte nur mit Zustimmung | nur Risikostufe + Link |

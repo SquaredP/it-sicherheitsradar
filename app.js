@@ -83,7 +83,8 @@ function risk(it) {
   const pct = p >= 0.1 ? Math.round(p * 100) + ' %' : p >= 0.01 ? (Math.round(p * 1000) / 10).toLocaleString('de-DE') + ' %' : 'unter 1 %';
   return { word: lvl[0], n: lvl[1], pct, top: Math.max(1, Math.round((1 - (it.epssPct ?? 0)) * 100)) };
 }
-const xpChip = it => (it.xp?.length ? '<span class="xpchip" title="Öffentlich verfügbarer Angriffscode (Exploit-DB)">Angriffscode öffentlich</span>' : '');
+const hasXp = it => !!(it.xs?.length || it.xp?.length);
+const xpChip = it => (hasXp(it) ? '<span class="xpchip" title="Öffentlich verfügbarer Angriffs- oder Prüfcode">Angriffscode öffentlich</span>' : '');
 const riskChip = it => { const r = risk(it); return r && r.n >= 2 ? `<span class="risk r${r.n}" title="Wahrscheinlichkeit eines Angriffs in den nächsten 30 Tagen">Angriffsrisiko ${r.word}</span>` : ''; };
 
 // ---- Datum -----------------------------------------------------------------
@@ -170,7 +171,7 @@ function catIcon(pid) {
 const shortName = it => (myProducts(it)[0] && state.prod.get(myProducts(it)[0]).name.replace(/ \(.*\)$/, '')) || displayName(it).split(', ')[0].slice(0, 48);
 const doWhat = lv => (lv === 1 ? 'Jetzt aktualisieren' : lv === 2 ? 'Zeitnah aktualisieren' : 'Mit dem nächsten Update erledigt');
 const flags = (items, fresh) => {
-  const hot = items.some(i => i.level > 1 && i.epss >= 0.1), xp = items.some(i => i.xp?.length);
+  const hot = items.some(i => i.level > 1 && i.epss >= 0.1), xp = items.some(hasXp);
   return `${fresh ? '<span class="fl new" title="Neu"></span>' : ''}${hot ? `<span class="fl" title="Erhöhtes Angriffsrisiko">${svg('flame')}</span>` : ''}${xp ? `<span class="fl" title="Angriffscode öffentlich">${svg('code')}</span>` : ''}`;
 };
 function simpleCard(e) {
@@ -421,10 +422,10 @@ function viewAll() {
   const a = state.all, q = a.q.trim().toLowerCase();
   const from = a.days ? new Date(Date.now() - a.days * DAY).toISOString().slice(0, 10) : '';
   const stOk = i => a.st === 0 || (a.st === 1 && !state.ack.has(i.id)) || (a.st === 2 && state.pin.has(i.id)) || (a.st === 3 && state.ack.has(i.id));
-  const items = state.feed.items.filter(i => (!a.level || i.level === a.level) && i.date >= from && stOk(i) &&
+  const items = state.feed.items.filter(i => (!a.level || (a.level === 9 ? hasXp(i) : i.level === a.level)) && i.date >= from && stOk(i) &&
     (!q || `${i.id} ${i.vendor} ${i.product} ${i.title}`.toLowerCase().includes(q)));
   const bk = b => 'b:' + b.n;
-  const bOk = b => (!a.level || bLevel(b) === a.level) && b.ad >= (from || new Date(Date.now() - 365 * DAY).toISOString().slice(0, 10)) &&
+  const bOk = b => (!a.level || (a.level !== 9 && bLevel(b) === a.level)) && b.ad >= (from || new Date(Date.now() - 365 * DAY).toISOString().slice(0, 10)) &&
     (a.st === 0 || (a.st === 1 && !state.ack.has(bk(b))) || (a.st === 2 && state.pin.has(bk(b))) || (a.st === 3 && state.ack.has(bk(b)))) &&
     (!q || `${b.t} ${b.dom} datenleck`.toLowerCase().includes(q));
   const bsAll = state.breaches ? state.breaches.filter(bOk) : [];
@@ -436,7 +437,7 @@ function viewAll() {
     : (x, y) => y.date.localeCompare(x.date) || x.level - y.level);
   const chip = (k, v, label) => `<button class="chip" data-act="all" data-k="${k}" data-v="${v}" aria-pressed="${a[k] === v}">${label}</button>`;
   return `<input class="search" id="q" type="search" placeholder="Produkt, Dienst, CVE suchen" value="${esc(a.q)}" aria-label="Meldungen durchsuchen">
-    <div class="filters">${fsel('kind', 'Art', [[0, 'Alle'], [1, 'Schwachstellen'], [2, 'Datenlecks']])}${fsel('level', 'Stufe', [[0, 'Alle'], [1, 'Sofort'], [2, 'Zeitnah'], [3, 'Im Blick']])}${fsel('days', 'Zeitraum', [[7, '7 Tage'], [30, '30 Tage'], [90, '90 Tage'], [0, '12 Monate']])}${fsel('st', 'Status', [[0, 'Alle'], [1, 'Offen'], [2, `Angeheftet (${state.pin.size})`], [3, `Erledigt (${state.ack.size})`]])}</div>
+    <div class="filters">${fsel('kind', 'Art', [[0, 'Alle'], [1, 'Schwachstellen'], [2, 'Datenlecks']])}${fsel('level', 'Stufe', [[0, 'Alle'], [1, 'Sofort'], [2, 'Zeitnah'], [3, 'Im Blick'], [9, 'Angriffscode']])}${fsel('days', 'Zeitraum', [[7, '7 Tage'], [30, '30 Tage'], [90, '90 Tage'], [0, '12 Monate']])}${fsel('st', 'Status', [[0, 'Alle'], [1, 'Offen'], [2, `Angeheftet (${state.pin.size})`], [3, `Erledigt (${state.ack.size})`]])}</div>
     ${a.level || a.days !== 30 || a.st || a.kind ? '<button class="linkbtn" data-act="fReset">Filter zurücksetzen</button>' : ''}
     <div class="sec"><h2>${list.length} ${list.length === 1 ? 'Meldung' : 'Meldungen'}</h2><span>${[kLink(1, items.length, 'Schwachstellen'), kLink(2, bsAll.length, 'Datenlecks')].filter(Boolean).join(' · ')} · <button class="linkbtn sort" data-act="allSort">${state.allSort === 'crit' ? 'Nach Datum' : 'Nach Dringlichkeit'}</button></span></div>
     <div id="list" class="list">${list.slice(0, a.limit).map(cardHtml).join('') || '<p class="empty">Nichts gefunden.</p>'}</div>
@@ -471,6 +472,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '1.5', d: '2026-12-09', n: ['Neue Quellen: Mozilla (Firefox, Thunderbird), Android-Sicherheitsbulletins, EU-Schwachstellendatenbank (ENISA), Ubuntu und Debian', '„Angriffscode öffentlich“ jetzt auch aus Metasploit, Nuclei und der CISA-Bewertung – erscheint damit auch bei neuen Lücken', 'Filter „Stufe → Angriffscode“ unter „Lücken“', 'Lücken, die laut CISA oder ENISA ausgenutzt werden, stehen unter „Sofort handeln“'] },
   { v: '1.4', d: '2026-12-09', n: ['„Meins“: Kategorien lassen sich auf- und zuklappen, die Zahl zeigt deine Auswahl', 'Version nur noch bei Bedarf: kleiner Knopf „Version“ neben dem Produkt', '„Auswahl zurücksetzen“ entfernt auch Konten und Versionen; „Deine Daten“ zählt Datenlecks mit'] },
   { v: '1.3', d: '2026-12-09', n: ['„Lücken“: Sortierung nach Datum oder Dringlichkeit', 'Tipp auf „x Schwachstellen“ bzw. „x Datenlecks“ filtert direkt danach'] },
   { v: '1.2', d: '2026-12-09', n: ['Nach unten ziehen lädt die Daten neu – auch in der Homescreen-App'] },
@@ -523,7 +525,11 @@ function viewInfo() {
         <li>${ext('CERT-EU', 'https://cert.europa.eu/publications/security-advisories/')}: Titel und Link (CC BY 4.0, © CERT-EU).</li>
         <li>${ext('CERT.at', 'https://www.cert.at/')}: nur Verweise auf Warnungen.</li>
         <li>${ext('Have I Been Pwned', 'https://haveibeenpwned.com/')}: Datenlecks (CC BY 4.0) und Passwort-Prüfung (nur Prüfwert-Anfang wird gesendet).</li>
-        <li>${ext('Exploit-DB', 'https://www.exploit-db.com/')}: Kennzeichen „Angriffscode öffentlich“ (Metadaten, GPL v2).</li>
+        <li>Kennzeichen „Angriffscode öffentlich“: ${ext('Exploit-DB', 'https://www.exploit-db.com/')} (Metadaten, GPL v2), ${ext('Metasploit', 'https://github.com/rapid7/metasploit-framework')} (BSD-3-Clause, © Rapid7), ${ext('Nuclei-Vorlagen', 'https://github.com/projectdiscovery/nuclei-templates')} (MIT, © ProjectDiscovery) und die ${ext('CISA-Bewertung (Vulnrichment)', 'https://github.com/cisagov/vulnrichment')} (CC0).</li>
+        <li>${ext('Mozilla Security Advisories', 'https://www.mozilla.org/security/advisories/')}: Lücken in Firefox und Thunderbird mit Einstufung und behobener Version (${ext('MPL 2.0', 'https://www.mozilla.org/MPL/2.0/')}).</li>
+        <li>${ext('Android-Sicherheitsbulletins', 'https://source.android.com/docs/security/bulletin')} über ${ext('OSV', 'https://osv.dev/')}: Einstufung und betroffene Android-Versionen (CC BY 4.0, © Google).</li>
+        <li>${ext('EU-Schwachstellendatenbank EUVD', 'https://euvd.enisa.europa.eu/')} der ENISA: Kennzeichen „wird ausgenutzt“ und Link; nur Fakten.</li>
+        <li>${ext('Ubuntu Security Notices', 'https://ubuntu.com/security/notices')} und ${ext('Debian Security Tracker', 'https://security-tracker.debian.org/')}: Kennung, Paket, behobene Version und Link; nur Fakten.</li>
         <li>${ext('BSI / CERT-Bund', 'https://wid.cert-bund.de/')}: nur Verweise auf deutsche Sicherheitsmeldungen und deren Risikostufe. Die Texte selbst werden nicht übernommen.</li>
       </ul></section>
     <section class="box"><h2>Datenschutz</h2>
@@ -567,13 +573,20 @@ function widBox(it) {
     <p class="note">Externer Link. Quelle: BSI / CERT-Bund. Diese App steht in keiner Verbindung zum BSI.</p></section>`;
 }
 function xpBox(it) {
-  if (!it.xp?.length) return '';
-  return `<p style="margin-top:10px"><span class="xpchip">Angriffscode öffentlich</span> Für diese Lücke ist fertiger Angriffscode frei im Netz verfügbar. Dadurch können auch weniger geübte Angreifer sie ausnutzen.${it.why === 'xp' ? ' Deshalb stufen wir sie als „Zeitnah aktualisieren“ ein.' : ''}</p>
-    <p class="note">${it.xp.map(id => lnk(`https://www.exploit-db.com/exploits/${id}`, 'Exploit-DB ' + id)).join(' · ')}</p>`;
+  if (!hasXp(it)) return '';
+  const xs = it.xs ?? ['edb'], xl = it.xl ?? {};
+  const src = [
+    ...(it.xp ?? []).map(id => lnk(`https://www.exploit-db.com/exploits/${id}`, 'Exploit-DB ' + id)),
+    ...(xl.msf ?? []).map(m => lnk(`https://www.rapid7.com/db/modules/${m}/`, 'Metasploit-Modul')),
+    xl.nuc ? lnk(`https://github.com/projectdiscovery/nuclei-templates/blob/main/${xl.nuc}`, 'Nuclei-Prüfvorlage') : '',
+    xs.includes('poc') ? 'CISA: Machbarkeitsnachweis (PoC) bekannt' : '',
+  ].filter(Boolean);
+  return `<p style="margin-top:10px"><span class="xpchip">Angriffscode öffentlich</span> Für diese Lücke ist fertiger Angriffs- oder Prüfcode frei im Netz verfügbar. Dadurch können auch weniger geübte Angreifer sie ausnutzen.${it.why === 'xp' ? ' Deshalb stufen wir sie als „Zeitnah aktualisieren“ ein.' : ''}</p>
+    ${src.length ? `<p class="note">${src.join(' · ')}</p>` : ''}`;
 }
 function riskBox(it) {
   const r = risk(it);
-  if (!r) return it.level === 1 && !it.xp ? '' : `<section class="box"><h2>Wie wahrscheinlich ist ein Angriff?</h2>${it.level === 1 ? '' : '<p>Für diese neue Lücke gibt es noch keine EPSS-Einschätzung. Sie wird meist innerhalb eines Tages ergänzt.</p>'}${xpBox(it)}</section>`;
+  if (!r) return it.level === 1 && !hasXp(it) ? '' : `<section class="box"><h2>Wie wahrscheinlich ist ein Angriff?</h2>${it.level === 1 ? '' : '<p>Für diese neue Lücke gibt es noch keine EPSS-Einschätzung. Sie wird meist innerhalb eines Tages ergänzt.</p>'}${xpBox(it)}</section>`;
   const txt = it.level === 1
     ? `Die Lücke wird bereits angegriffen. Zusätzlich schätzt das Prognosemodell EPSS die Wahrscheinlichkeit weiterer Angriffsversuche in den nächsten 30 Tagen auf <b>${r.pct}</b>.`
     : `Das Prognosemodell EPSS schätzt die Wahrscheinlichkeit, dass diese Lücke in den nächsten 30 Tagen angegriffen wird, auf <b>${r.pct}</b>. Damit gehört sie zu den ${r.top <= 50 ? `gefährlichsten ${r.top} %` : 'weniger auffälligen Lücken'} aller bekannten Schwachstellen.`;
@@ -596,6 +609,11 @@ function refsBox(it) {
       case 'siemens': return `<li><b>Siemens ProductCERT</b>: ${esc(r.id)}${sev}<br>${lnk(r.u, 'Hinweis bei Siemens')}</li>`;
       case 'cisco': return `<li><b>Cisco</b>: ${esc(r.id)}${sev}<br>${lnk(r.u, 'Cisco Security Advisory')}</li>`;
       case 'certeu': return `<li><b>CERT-EU</b>: ${esc(r.t || r.id)}<br>${lnk(r.u, 'Advisory ' + esc(r.id))}</li>`;
+      case 'mozilla': return `<li><b>Mozilla</b>: ${esc(r.id)}${sev}${r.fix?.length ? `<br>Behoben in: ${esc(r.fix.join(', '))}` : ''}<br>${lnk(r.u, 'Mozilla Security Advisory')}</li>`;
+      case 'android': return `<li><b>Android-Sicherheitsbulletin</b>${sev}${r.av?.length ? ` · Android ${esc(r.av.join(', '))}` : ''}${r.pk?.length ? `<br>Bereich: ${esc(r.pk.join(', '))}` : ''}<br>${lnk(r.u, 'Bulletin bei Google')}</li>`;
+      case 'euvd': return `<li><b>EU-Schwachstellendatenbank (ENISA)</b>: ${esc(r.id)}${r.ex ? ' · <b>wird ausgenutzt</b>' : ''}<br>${lnk(r.u, 'Eintrag in der EUVD')}</li>`;
+      case 'ubuntu': return `<li><b>Ubuntu</b>: ${esc(r.id)}${r.pk?.length ? ` · Pakete ${esc(r.pk.join(', '))}` : ''}<br>${lnk(r.u, 'Ubuntu Security Notice')}</li>`;
+      case 'debian': return `<li><b>Debian</b>: ${esc(r.id)}${r.pk?.length ? ` · Paket ${esc(r.pk.join(', '))}` : ''}${r.fix?.length ? `<br>Behoben in: ${esc(r.fix.join(', '))}` : ''}<br>${lnk(r.u, 'Debian Security Tracker')}</li>`;
       case 'certat': return `<li><b>CERT.at</b> (Österreich): Warnung${r.d ? ' vom ' + new Date(r.d + 'T12:00:00').toLocaleDateString('de-DE') : ''}<br>${lnk(r.u, 'Warnung lesen')}</li>`;
       default: return '';
     }
@@ -706,7 +724,7 @@ function detailHtml(it) {
         ${it.cwes.length ? `<dt>Art</dt><dd>${esc(it.cwes.join(', '))}</dd>` : ''}
         ${it.due ? `<dt>Frist</dt><dd>${new Date(it.due + 'T12:00:00').toLocaleDateString('de-DE')} (Vorgabe für US-Behörden)</dd>` : ''}
         ${verList(it)}
-        <dt>Quelle</dt><dd>${{ kev: 'CISA KEV-Katalog', cve: 'CVE-Programm', ghsa: 'GitHub Advisory Database (CC BY 4.0)' }[it.src] ?? ''}${it.why === 'msrc' ? ' · Angriffe von Microsoft bestätigt' : ''}</dd>${it.wid ? `<dt>BSI</dt><dd>${esc(it.wid.id)}</dd>` : ''}</dl>
+        <dt>Quelle</dt><dd>${{ kev: 'CISA KEV-Katalog', cve: 'CVE-Programm', ghsa: 'GitHub Advisory Database (CC BY 4.0)', moz: 'Mozilla Security Advisories (MPL 2.0)', android: 'Android-Sicherheitsbulletin (CC BY 4.0)' }[it.src] ?? ''}${{ msrc: ' · Angriffe von Microsoft bestätigt', euvd: ' · laut EU-Schwachstellendatenbank (ENISA) ausgenutzt', cisa: ' · laut CISA aktiv ausgenutzt' }[it.why] ?? ''}</dd>${it.wid ? `<dt>BSI</dt><dd>${esc(it.wid.id)}</dd>` : ''}</dl>
       <p class="orig" lang="en">${esc(it.title)}${it.title && it.desc ? ' – ' : ''}${esc(it.desc)}</p>
       <ul class="links">${links.map(linkLi).join('')}</ul></details>
     <p class="note">Erklärung automatisch vereinfacht. Maßgeblich sind die Angaben des Herstellers.</p>
