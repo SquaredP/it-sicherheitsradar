@@ -284,3 +284,5 @@ main{overflow-x:hidden}
 .chipsep{flex:none;width:1px;background:var(--line);margin:4px 2px}
 @media (min-width:720px){.kpis{grid-template-columns:repeat(6,1fr)}.trgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}}
 @media (orientation:landscape) and (max-height:560px){.kpis{grid-template-columns:repeat(6,1fr)}.trgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.trhint{display:none}.trctl{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}.trctl .chips{padding-bottom:6px;overflow:visible}.trctl .chip{min-height:32px;padding:0 11px;font-size:13px}.trhead{margin:0 2px 4px}}
+.trc .pd{stroke:var(--ink);stroke-width:1;stroke-dasharray:3 3;opacity:.45}.trc .pd.or{stroke:var(--l2);opacity:.6}.trc .pdt{font-size:9.5px;fill:var(--ink);opacity:.6}
+.legend .pdl{width:0;height:10px;border-left:1.5px dashed var(--ink);border-radius:0;opacity:.6}

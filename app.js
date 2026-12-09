@@ -472,6 +472,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '1.6', d: '2026-12-09', n: ['Trends: Patchdays (Microsoft, SAP, Adobe am 2. Dienstag; Oracle vierteljährlich) als Linien im Diagramm', 'Trends: „Wie schnell werden Lücken angegriffen?“ – Zeit von der Veröffentlichung bis zum ersten bestätigten Angriff'] },
   { v: '1.5', d: '2026-12-09', n: ['Neuer Bereich „Trends“: Lücken je Tag, Woche oder Monat – stufenlos zoombar von einem Tag bis 12 Monate, quer gehalten größer', 'Kennzahlen mit Vergleich zum Vorzeitraum, Hersteller, Art der Lücken, Wochentage und deine Produkte', 'Neue Quellen: Mozilla (Firefox, Thunderbird), Android-Sicherheitsbulletins, EU-Schwachstellendatenbank (ENISA), Ubuntu und Debian', '„Angriffscode öffentlich“ jetzt auch aus Metasploit, Nuclei und der CISA-Bewertung – erscheint damit auch bei neuen Lücken', 'Filter „Stufe → Angriffscode“ unter „Lücken“', 'Lücken, die laut CISA oder ENISA ausgenutzt werden, stehen unter „Sofort handeln“'] },
   { v: '1.4', d: '2026-12-09', n: ['„Meins“: Kategorien lassen sich auf- und zuklappen, die Zahl zeigt deine Auswahl', 'Version nur noch bei Bedarf: kleiner Knopf „Version“ neben dem Produkt', '„Auswahl zurücksetzen“ entfernt auch Konten und Versionen; „Deine Daten“ zählt Datenlecks mit'] },
   { v: '1.3', d: '2026-12-09', n: ['„Lücken“: Sortierung nach Datum oder Dringlichkeit', 'Tipp auf „x Schwachstellen“ bzw. „x Datenlecks“ filtert direkt danach'] },
@@ -876,9 +877,24 @@ function trChart(d) {
   const every = Math.max(1, Math.ceil(out.length / Math.max(2, Math.floor(cw / 58))));
   let ax = '';
   out.forEach((b, i) => { if (i % every) return; const cx = (Math.max(pl, x(b.a)) + Math.min(W - pr, x(b.b))) / 2; if (cx < pl + 10 || cx > W - pr - 10) return; ax += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${fmt(b.a)}</text>`; });
+  // Patchdays: 2. Dienstag im Monat (Microsoft, SAP, Adobe), Oracle-CPU am 3. Dienstag im Jan/Apr/Jul/Okt
+  let pd = '';
+  const nthTue = (y, m, n) => { const d = new Date(y, m, 1); const off = (2 - d.getDay() + 7) % 7; return new Date(y, m, 1 + off + (n - 1) * 7).getTime(); };
+  const f0 = new Date(r.from), marks = [];
+  for (let y = f0.getFullYear(), m = f0.getMonth(); new Date(y, m, 1).getTime() < r.to; m++) {
+    if (m > 11) { m = 0; y++; }
+    marks.push([nthTue(y, m, 2), 'Patchday']);
+    if (m % 3 === 0) marks.push([nthTue(y, m, 3), 'Oracle']);
+  }
+  const pxPerDay = cw / ((r.to - r.from) / DAY);
+  for (const [t, l] of marks) {
+    if (t < r.from || t >= r.to) continue;
+    const xx = x(t + DAY / 2);
+    pd += `<line x1="${xx}" x2="${xx}" y1="${pt}" y2="${pt + ch}" class="pd${l === 'Oracle' ? ' or' : ''}"/>${pxPerDay > 1.2 || l === 'Patchday' && pxPerDay > 0.6 ? `<text x="${xx + 3}" y="${pt + 9}" class="pdt">${l === 'Patchday' ? (pxPerDay > 4 ? 'Patchday' : 'PD') : 'Oracle'}</text>` : ''}`;
+  }
   state.trOut = out; state.trUnit = unit;
   const legend = S.keys.map(k => `<span><i style="background:${S.col(k)}"></i>${esc(S.name(k))}</span>`).join('');
-  return `<svg id="trsvg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Schwachstellen je ${{ day: 'Tag', week: 'Woche', month: 'Monat' }[unit]}">${g}${bars}${ax}</svg><div class="legend">${legend}</div>`;
+  return `<svg id="trsvg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Schwachstellen je ${{ day: 'Tag', week: 'Woche', month: 'Monat' }[unit]}">${g}${bars}${pd}${ax}</svg><div class="legend">${legend}<span><i class="pdl"></i>Patchday (2. Dienstag)</span></div>`;
 }
 function trTip() {
   const b = state.trOut?.[state.trSel]; if (!b) return `<p class="note">Tippe auf einen Balken für Details. ${TOUCH ? 'Mit zwei Fingern zoomen, mit einem verschieben.' : 'Mausrad zoomt, Ziehen verschiebt.'}</p>`;
@@ -889,6 +905,18 @@ function trTip() {
 function hbars(rows, total) {
   const max = Math.max(1, ...rows.map(r => r[1]));
   return rows.length ? `<div class="hb">${rows.map(([l, v, c]) => `<div><span>${esc(l)}</span><b>${v}</b><i style="width:${(v / max * 100).toFixed(1)}%${c ? ';background:' + c : ''}"></i></div>`).join('')}</div>` : '<p class="note">Keine Daten im Zeitraum.</p>';
+}
+function ttxBox(d) {
+  const kev = d.inR.filter(i => i.src === 'kev' && i.pub);
+  if (!kev.length) return '';
+  const days = kev.map(i => Math.round((new Date(i.date + 'T12:00:00') - new Date(i.pub + 'T12:00:00')) / DAY)).sort((a, b) => a - b);
+  const B = [['am selben Tag oder vorher', v => v <= 0, 'var(--l1)'], ['1–7 Tage', v => v >= 1 && v <= 7, 'var(--l1)'], ['8–30 Tage', v => v > 7 && v <= 30, 'var(--l2)'], ['1–3 Monate', v => v > 30 && v <= 91, 'var(--l2)'], ['3–12 Monate', v => v > 91 && v <= 365, 'var(--l3)'], ['älter als 1 Jahr', v => v > 365, 'var(--muted)']];
+  const med = days[Math.floor(days.length / 2)], week = days.filter(v => v <= 7).length;
+  const medTxt = med <= 0 ? 'am Tag der Veröffentlichung' : med < 60 ? `${med} ${med === 1 ? 'Tag' : 'Tage'}` : med < 730 ? `${Math.round(med / 30.4)} Monate` : `${Math.round(med / 365)} Jahre`;
+  return `<section class="box"><h2>Wie schnell werden Lücken angegriffen?</h2>
+    <p>Zeit von der Veröffentlichung einer Lücke bis zur Aufnahme in den CISA-Katalog „wird angegriffen“. Median: <b>${medTxt}</b> · ${Math.round(week / days.length * 100)} % innerhalb einer Woche (${days.length} Lücken).</p>
+    ${hbars(B.map(([l, f, c]) => [l, days.filter(f).length, c]), days.length)}
+    <p class="note">Viele Angriffe treffen alte, nie eingespielte Updates – deshalb lohnt sich auch das Nachholen älterer Updates.</p></section>`;
 }
 function trBody() {
   const d = trData(), r = state.tr, n = d.inR.length;
@@ -908,6 +936,7 @@ function trBody() {
     <div class="kpis">${tile(n.toLocaleString('de-DE'), 'Lücken')}${tile(diff == null ? '–' : (diff > 0 ? '+' : '') + diff + ' %', 'ggü. Vorzeitraum', diff > 15 ? 'up' : diff < -15 ? 'down' : '')}${tile(Math.round(n / weeks).toLocaleString('de-DE'), 'pro Woche')}${tile(l1, 'Sofort handeln', 'l1')}${tile(xp, 'mit Angriffscode')}${tile(d.br.length, 'Datenlecks' + (pwn ? ` · ${pwn >= 1e6 ? (pwn / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' Mio.' : pwn.toLocaleString('de-DE')} Konten` : ''))}</div>
     <div class="trgrid">
       ${mineP.length ? `<section class="box"><h2>Deine Produkte</h2>${hbars(mineP.slice(0, 8), n)}</section>` : ''}
+      ${ttxBox(d)}
       <section class="box"><h2>Hersteller mit den meisten Lücken</h2>${hbars(vend.slice(0, 8), n)}</section>
       <section class="box"><h2>Was Angreifer damit tun können</h2>${hbars(kinds.slice(0, 8), n)}</section>
       <section class="box"><h2>Veröffentlicht nach Wochentag</h2>${hbars(['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((l, i) => [l, wd[i], i === 1 ? 'var(--l2)' : '']), n)}<p class="note">Dienstags veröffentlichen u. a. Microsoft, SAP und Adobe ihre Updates („Patchday“).</p></section>

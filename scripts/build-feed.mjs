@@ -231,7 +231,7 @@ function verOf(cna) {
 // ---- Ältere Meldungen ohne vollständige Produktliste einmalig nachladen
 {
   const cveUrl = id => { const [, y, n] = id.split('-'); return `https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/${y}/${Math.floor(+n / 1000)}xxx/${id}.json`; };
-  for (const it of items.values()) if (it.src === 'kev') { const o = oldById.get(it.id); if (o?.ver) { it.ver = o.ver; it.aff = o.aff; } if (o?.ssvc) it.ssvc = o.ssvc; }
+  for (const it of items.values()) if (it.src === 'kev') { const o = oldById.get(it.id); if (o?.ver) { it.ver = o.ver; it.aff = o.aff; } if (o?.ssvc) it.ssvc = o.ssvc; if (o?.pub) it.pub = o.pub; }
   const queue = [...items.values()].filter(i => (i.src === 'cve' && (!i.aff || !i.ver)) || (i.src === 'kev' && !i.ver));
   let done = 0;
   const worker = async () => {
@@ -248,9 +248,9 @@ function verOf(cna) {
   await Promise.all(Array.from({ length: 12 }, worker));
   if (done) console.log(`Produktlisten nachgeladen: ${done}`);
   // CISA-Bewertung für ältere Meldungen einmalig nachladen (max. 2500 je Lauf)
-  const sq = [...items.values()].filter(i => (i.src === 'cve' || i.src === 'kev') && !i.ssvc).slice(0, 2500);
+  const sq = [...items.values()].filter(i => ((i.src === 'cve' || i.src === 'kev') && !i.ssvc) || (i.src === 'kev' && !i.pub)).slice(0, 2500);
   let sd = 0; const t0 = Date.now();
-  const sw = async () => { for (let it; (it = sq.pop()) && Date.now() - t0 < 4 * 60000;) { try { it.ssvc = ssvcOf(await getJson(cveUrl(it.id), 2)); sd++; } catch { /* nächster Lauf */ } } };
+  const sw = async () => { for (let it; (it = sq.pop()) && Date.now() - t0 < 4 * 60000;) { try { const rec = await getJson(cveUrl(it.id), 2); it.ssvc = ssvcOf(rec); if (it.src === 'kev') it.pub = String(rec.cveMetadata?.datePublished ?? '').slice(0, 10) || '-'; sd++; } catch { /* nächster Lauf */ } } };
   await Promise.all(Array.from({ length: 16 }, sw));
   if (sd) console.log(`CISA-Bewertung nachgeladen: ${sd}, offen ${[...items.values()].filter(i => (i.src === 'cve' || i.src === 'kev') && !i.ssvc).length}`);
 }
@@ -820,6 +820,7 @@ const slim = it => {
   const o = { id: it.id, src: it.src, level: it.level, date: it.date, vendor: it.vendor, product: it.product, title: it.title.slice(0, 140),
     cvss: it.cvss ?? null, products: it.products, seen: it.seen, k: effectKind(it) };
   for (const f of ['epss', 'epssPct', 'why', 'eco', 'xp', 'xs']) if (it[f] != null) o[f] = it[f];
+  if (it.src === 'kev' && it.pub && it.pub !== '-') o.pub = it.pub;
   if (it.exploited) o.exploited = true; if (it.ransomware) o.ransomware = true;
   if (it.products.length) { if (it.aff?.length) o.aff = it.aff; if (it.ver?.length) o.ver = it.ver; }
   if (it.wid) o.w = 1; if (it.refs?.length) o.r = it.refs.length;
