@@ -21,7 +21,7 @@ const state = {
   kw: store.get('kw', []),
   lastVisit: store.get('lastVisit', null),
   all: { level: 0, days: 30, q: '', limit: 40, st: 0, kind: 0 },
-  homeDays: 30, appsCtx: 'alle', appsQ: '',
+  homeDays: 30, appsCtx: 'alle', appsQ: '', grpOpen: new Set(), verOpen: null,
   acc: new Set(store.get('acc', [])), breaches: null, accQ: '', pw: null,
   expert: store.get('expert', false), homeAll: false, homeSort: store.get('homeSort', 'crit'), allSort: store.get('allSort', 'date'),
   ver: store.get('ver', {}), prodRx: new Map(), showNo: false, wiz: null,
@@ -450,8 +450,13 @@ function viewApps() {
   const groups = state.catalog.groups.map(g => {
     const rows = state.catalog.products.filter(p => p.g === g.id && (!q || p.name.toLowerCase().includes(q)) &&
       (ctx === 'alle' || p.ctx === 'beide' || p.ctx === ctx || state.sel.has(p.id)));
-    return rows.length ? `<section class="grp"><h3>${esc(g.name)}</h3>${rows.map(p =>
-      `<label class="row"><span>${esc(p.name)}</span><input type="checkbox" data-pid="${p.id}" ${state.sel.has(p.id) ? 'checked' : ''}></label>${state.sel.has(p.id) && !p.g.startsWith('dev') ? `<div class="verrow"><input class="search" data-ver="${p.id}" value="${esc(state.ver[p.id] ?? '')}" placeholder="Version (optional), z. B. ${esc(VER_HINT[p.id] ?? '1.2.3')}" maxlength="30" aria-label="Version von ${esc(p.name)}"></div>` : ''}`).join('')}</section>` : '';
+    if (!rows.length) return '';
+    const nSel = state.catalog.products.filter(p => p.g === g.id && state.sel.has(p.id)).length;
+    const open = q || state.grpOpen.has(g.id);
+    return `<details class="grp" data-grp="${g.id}"${open ? ' open' : ''}><summary><h3>${esc(g.name)}</h3>${nSel ? `<b class="cnt">${nSel}</b>` : ''}</summary>${rows.map(p => {
+      const on = state.sel.has(p.id), canVer = on && !p.g.startsWith('dev'), v = state.ver[p.id];
+      return `<label class="row"><span>${esc(p.name)}</span>${canVer ? `<button type="button" class="verbtn${v ? ' set' : ''}" data-act="verOpen" data-pid="${p.id}" aria-label="Version von ${esc(p.name)} ${v ? 'ändern' : 'angeben'}">${v ? esc(v) : 'Version'}</button>` : ''}<input type="checkbox" data-pid="${p.id}" ${on ? 'checked' : ''}></label>${canVer && state.verOpen === p.id ? `<div class="verrow"><input class="search" data-ver="${p.id}" value="${esc(v ?? '')}" placeholder="z. B. ${esc(VER_HINT[p.id] ?? '1.2.3')} – leer lassen = alle Versionen" maxlength="30" aria-label="Version von ${esc(p.name)}" enterkeyhint="done"></div>` : ''}`;
+    }).join('')}</details>`;
   }).join('');
   return `${hint('apps', 'Schalte ein, was du nutzt oder betreust. Die Auswahl bleibt nur auf diesem Gerät.')}
     <input class="search" id="aq" type="search" placeholder="Produkt suchen" value="${esc(state.appsQ)}" aria-label="Produkte durchsuchen">
@@ -466,6 +471,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '1.4', d: '2026-12-09', n: ['„Meins“: Kategorien lassen sich auf- und zuklappen, die Zahl zeigt deine Auswahl', 'Version nur noch bei Bedarf: kleiner Knopf „Version“ neben dem Produkt', '„Auswahl zurücksetzen“ entfernt auch Konten und Versionen; „Deine Daten“ zählt Datenlecks mit'] },
   { v: '1.3', d: '2026-12-09', n: ['„Lücken“: Sortierung nach Datum oder Dringlichkeit', 'Tipp auf „x Schwachstellen“ bzw. „x Datenlecks“ filtert direkt danach'] },
   { v: '1.2', d: '2026-12-09', n: ['Nach unten ziehen lädt die Daten neu – auch in der Homescreen-App'] },
   { v: '1.1', d: '2026-12-09', n: ['„Für mich“ lässt sich nach Dringlichkeit oder nach Datum sortieren (Link neben „Zu tun“)', 'Info zeigt, ob die anonyme Statistik aktiv oder blockiert ist'] },
@@ -538,10 +544,11 @@ function viewInfo() {
     <section class="box"><h2>Ansicht</h2><p>${state.expert ? 'Experten-Ansicht: alle Kennzahlen (Stufe, Angriffsrisiko, Angriffscode, Version) direkt auf den Karten.' : 'Einfache Ansicht: pro Meldung nur Symbol, Titel und was zu tun ist. Details stehen in der Meldung.'}</p>
       <div class="markrow"><button class="btn ghost" data-act="expert">${state.expert ? 'Zur einfachen Ansicht' : 'Zur Experten-Ansicht'}</button></div></section>
     <section class="box"><h2>Deine Daten auf diesem Gerät</h2>
-      <p>${state.sel.size} Produkte und ${state.kw.length} eigene Begriffe ausgewählt · ${state.ack.size} Lücken erledigt · ${state.pin.size} angeheftet</p>
+      <p>${(() => { const bA = [...state.ack].filter(k => k.startsWith('b:')).length, bP = [...state.pin].filter(k => k.startsWith('b:')).length;
+        return `Ausgewählt: ${state.sel.size} Produkte, ${state.kw.length} eigene Begriffe, ${state.acc.size} Konten · Erledigt: ${state.ack.size - bA} Lücken, ${bA} Datenlecks · Angeheftet: ${state.pin.size - bP} Lücken, ${bP} Datenlecks`; })()}</p>
       <div class="markrow">
         <button class="btn ghost${state.confirm === 'marks' ? ' danger' : ''}" data-act="reset" data-what="marks" ${state.ack.size + state.pin.size ? '' : 'disabled'}>${state.confirm === 'marks' ? 'Wirklich zurücksetzen?' : 'Markierungen zurücksetzen'}</button>
-        <button class="btn ghost${state.confirm === 'sel' ? ' danger' : ''}" data-act="reset" data-what="sel" ${state.sel.size + state.kw.length ? '' : 'disabled'}>${state.confirm === 'sel' ? 'Wirklich zurücksetzen?' : 'Auswahl zurücksetzen'}</button>
+        <button class="btn ghost${state.confirm === 'sel' ? ' danger' : ''}" data-act="reset" data-what="sel" ${state.sel.size + state.kw.length + state.acc.size ? '' : 'disabled'}>${state.confirm === 'sel' ? 'Wirklich zurücksetzen?' : 'Auswahl zurücksetzen'}</button>
       </div></section>
     <section class="box"><h2>Fehler oder Wünsche?</h2>
       <p>Bitte als ${ext('Issue auf GitHub', REPO + '/issues')} melden – zum Beispiel ein fehlendes Produkt, eine falsche Zuordnung oder eine unverständliche Erklärung.</p></section>
@@ -875,7 +882,7 @@ document.addEventListener('click', e => {
     const what = b.dataset.what;
     if (state.confirm !== what) { state.confirm = what; render(); return; }
     if (what === 'marks') { state.ack.clear(); state.pin.clear(); saveMarks(); }
-    if (what === 'sel') { state.sel.clear(); state.kw = []; saveSel(); }
+    if (what === 'sel') { state.sel.clear(); state.kw = []; state.acc.clear(); state.ver = {}; saveSel(); store.set('acc', []); store.set('ver', {}); }
     state.confirm = null; render(); return;
   }
   if (act !== 'reset') state.confirm = null;
@@ -884,10 +891,12 @@ document.addEventListener('click', e => {
   if (act === 'allMore') state.all.limit += 40;
   if (act === 'all') { state.all[b.dataset.k] = +b.dataset.v; state.all.limit = 40; }
   if (act === 'ctx') state.appsCtx = b.dataset.v;
+  if (act === 'verOpen') { e.preventDefault(); state.verOpen = state.verOpen === b.dataset.pid ? null : b.dataset.pid; const y = scrollY; render(); scrollTo(0, y); $(`[data-ver="${b.dataset.pid}"]`)?.focus(); return; }
   if (act === 'kwDel') { state.kw.splice(+b.dataset.i, 1); saveSel(); }
   render();
 });
 document.addEventListener('change', e => {
+  if (e.target.dataset?.ver) { saveVer(e.target); return; }
   const f = e.target.dataset?.f;
   if (f) { state.all[f] = +e.target.value; state.all.limit = 40; render(); return; }
   const pid = e.target.dataset?.pid; if (!pid) return;
@@ -898,6 +907,9 @@ document.addEventListener('change', e => {
 });
 let deb;
 let verT;
+document.addEventListener('toggle', e => { const g = e.target.dataset?.grp; if (g) e.target.open ? state.grpOpen.add(g) : state.grpOpen.delete(g); }, true);
+const saveVer = el => { clearTimeout(verT); const v = el.value.trim(), id = el.dataset.ver; if (v) state.ver[id] = v; else delete state.ver[id]; store.set('ver', state.ver); };
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.ver) { e.preventDefault(); saveVer(e.target); state.verOpen = null; const y = scrollY; render(); scrollTo(0, y); } });
 document.addEventListener('input', e => {
   const vp = e.target.dataset?.ver;
   if (vp) { clearTimeout(verT); verT = setTimeout(() => { const v = e.target.value.trim(); if (v) state.ver[vp] = v; else delete state.ver[vp]; store.set('ver', state.ver); }, 300); return; }
