@@ -5,13 +5,14 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: feed
   cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - name: Daten-Branch holen
@@ -34,3 +35,13 @@ jobs:
           git add -A
           git commit -q -m "Daten $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
+      # GitHub führt Zeitpläne nur „nach Möglichkeit“ aus und lässt viele Läufe ausfallen.
+      # Darum stößt jeder Lauf nach einer Pause selbst den nächsten an (ca. alle 15 Min.).
+      # Abschalten: Repository-Variable FEED_CHAIN=off (Settings → Secrets and variables → Actions → Variables).
+      - name: Nächsten Lauf anstoßen
+        if: always() && vars.FEED_CHAIN != 'off'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sleep 600
+          gh workflow run feed.yml --ref main -R ${{ github.repository }}
