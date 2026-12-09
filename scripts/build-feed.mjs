@@ -685,7 +685,9 @@ try {
 {
   const keep = yearAgo.toISOString().slice(0, 10);
   for (const [c, list] of Object.entries(R.cves)) {
-    const l = list.filter(r => !r.d || r.d >= keep);
+    // Distributions-Hinweise nur für Lücken behalten, die wir anzeigen (sonst wächst der Stand stark), max. 3 je Quelle
+    const shown = items.has(c), per = {};
+    const l = list.filter(r => (!r.d || r.d >= keep) && (shown || (r.s !== 'ubuntu' && r.s !== 'debian')) && (!['ubuntu', 'debian'].includes(r.s) || (per[r.s] = (per[r.s] ?? 0) + 1) <= 3));
     if (l.length) R.cves[c] = l; else delete R.cves[c];
   }
   for (const it of items.values()) {
