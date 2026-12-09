@@ -277,6 +277,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '0.8.1', d: '2026-12-09', n: ['Automatische Aktualisierung: neue Daten alle 5 Minuten und beim Zurückkehren in die App, ohne Neuladen; Hinweis bei neuen Meldungen für dich', 'Neue App-Versionen werden automatisch geladen, sobald du die App gerade nicht benutzt'] },
   { v: '0.8', d: '2026-12-09', n: ['Tablet und Desktop: Karten in mehreren Spalten, Navigation oben, Details als Seitenleiste neben der Liste', 'Ohne Wischen: ✓ und 📌 direkt auf jeder Karte, Tastenkürzel E, P, J/K, Esc und /'] },
   { v: '0.7.1', d: '2026-12-09', n: ['Filter unter „Alle“ zu einer Zeile zusammengefasst (Stufe, Zeitraum, Status)'] },
   { v: '0.7', d: '2026-12-09', n: ['Neue Quellen: GitHub Advisory Database (Open-Source-Pakete), Red Hat, Microsoft, Siemens, Cisco, CERT-EU, CERT.at – jeweils 12 Monate', 'Microsoft-bestätigte Angriffe werden als „Sofort handeln“ eingestuft', 'Einrichtung in drei Schritten beim ersten Start, mit Erkennung deines Geräts', '„Neu seit deinem letzten Besuch“ oben in „Für mich“ und als Zahl am Tab', 'Kurze Vorführung der Wischgeste beim ersten Start', 'Optionale Versionsangabe je Produkt: Meldungen, die deine Version nicht betreffen, werden aussortiert', 'Betroffene Versionen in den technischen Details', 'Neue Produktgruppe „Software-Entwicklung“ (npm, PyPI, Maven, Go, NuGet u. a.)'] },
@@ -635,6 +636,8 @@ document.addEventListener('click', e => {
   if (act === 'share') { const it = state.byId.get(decodeURIComponent(location.hash.slice(3))); navigator.share({ title: titleDe(it), text: teaser(it), url: location.href }).catch(() => {}); return; }
   if (act === 'showAck') state.showAck = !state.showAck;
   if (act === 'showNo') state.showNo = !state.showNo;
+  if (act === 'reload') { location.reload(); return; }
+  if (act === 'toHome') { $('#toast').hidden = true; location.hash = '#home'; scrollTo(0, 0); return; }
   if (act === 'seen') { state.lastVisit = new Date().toISOString(); store.set('lastVisit', state.lastVisit); updBadge(); }
   if (act === 'wizPick') { const w = state.wiz; w.pick.has(b.dataset.id) ? w.pick.delete(b.dataset.id) : w.pick.add(b.dataset.id); }
   if (act === 'wizJob') { state.wiz.job = b.dataset.v === '1'; if (!state.wiz.job) return wizFinish(); }
@@ -753,8 +756,7 @@ async function load() {
   state.prod = new Map(state.catalog.products.map(p => [p.id, p]));
   state.prodRx = new Map(state.catalog.products.map(p => [p.id, p.m.filter(r => r.p).map(r => { try { return new RegExp(r.p, 'i'); } catch { return null; } }).filter(Boolean)]));
   state.sel = new Set([...state.sel].filter(p => state.prod.has(p)));
-  const gen = new Date(state.feed.meta.generated), age = (Date.now() - gen) / 3600000;
-  $('#stand').textContent = 'Stand ' + gen.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + (age > 6 ? ' · evtl. veraltet' : '');
+  setStand();
   route();
   store.set('lastVisit', new Date().toISOString());
   // Open-Source-Pakete im Hintergrund nachladen
@@ -763,5 +765,60 @@ async function load() {
     state.feed.items.sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level);
     if ($('#sheet').hidden) { const y = scrollY; render(); scrollTo(0, y); }
   }).catch(() => {});
+  autoRefresh();
+}
+
+// ---- Automatische Aktualisierung ------------------------------------------------
+function setStand() {
+  const gen = new Date(state.feed.meta.generated), age = (Date.now() - gen) / 3600000;
+  $('#stand').textContent = 'Stand ' + gen.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + (age > 6 ? ' · evtl. veraltet' : '');
+}
+function showToast(html, ms = 6000) {
+  const t = $('#toast'); t.innerHTML = html; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; undo = null; }, ms);
+}
+let lastCheck = Date.now(), lastInput = Date.now(), appTag = null, appUpdate = false, checking = false;
+['pointerdown', 'keydown', 'scroll', 'input'].forEach(ev => addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true }));
+const idle = () => $('#sheet').hidden && !document.activeElement?.closest?.('input, select, textarea') && Date.now() - lastInput > 60000;
+
+async function checkApp() { // neue App-Version auf GitHub Pages?
+  try {
+    const r = await fetch('app.js', { method: 'HEAD', cache: 'no-cache' });
+    const tag = r.headers.get('etag') || r.headers.get('last-modified');
+    if (!tag) return;
+    if (appTag && tag !== appTag) appUpdate = true;
+    appTag ??= tag;
+  } catch { /* offline */ }
+}
+async function checkData() {
+  const f = await getJ(DATA_BASE + 'feed.json');
+  if (f.meta.generated <= state.feed.meta.generated) return;
+  const dev = await getJ(DATA_BASE + 'feed-dev.json').catch(() => ({ items: state.feed.items.filter(i => i.src === 'ghsa') }));
+  const known = new Set(state.feed.items.map(i => i.id));
+  const items = [...f.items, ...dev.items].sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level);
+  state.feed = { meta: f.meta, items };
+  state.byId = new Map(items.map(i => [i.id, i]));
+  shardCache.clear();
+  const fresh = items.filter(i => !known.has(i.id) && isMine(i) && !state.ack.has(i.id)).length;
+  setStand();
+  const y = scrollY; render(); scrollTo(0, y); lockBody(!$('#sheet').hidden);
+  if (fresh) showToast(`<span>${fresh} neue ${fresh === 1 ? 'Meldung' : 'Meldungen'} für dich</span><button data-act="toHome">Ansehen</button>`, 8000);
+}
+async function refresh() {
+  if (checking) return; checking = true; lastCheck = Date.now();
+  try {
+    await checkApp();
+    if (appUpdate && (document.hidden || idle())) { location.reload(); return; }
+    if (appUpdate) showToast('<span>Neue Version der App verfügbar</span><button data-act="reload">Neu laden</button>', 15000);
+    await checkData();
+  } catch { /* offline – nächster Versuch später */ }
+  finally { checking = false; }
+}
+function autoRefresh() {
+  checkApp();
+  setInterval(() => { if (!document.hidden) refresh(); }, 5 * 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastCheck > 60000) refresh(); });
+  addEventListener('online', refresh);
+  setInterval(setStand, 60000);
 }
 load();
