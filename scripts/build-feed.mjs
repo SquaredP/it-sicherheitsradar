@@ -5,6 +5,12 @@
 import { readFile, writeFile } from 'node:fs/promises';
 
 const ROOT = new URL('../', import.meta.url);
+// Daten liegen im Branch "data" (Checkout nach DATA_DIR); main enthält nur Code + Katalog.
+const DATA = new URL((process.env.DATA_DIR ?? 'data').replace(/\/?$/, '/'), ROOT);
+import { mkdir } from 'node:fs/promises';
+await mkdir(new URL('d/', DATA), { recursive: true });
+const readData = async (p, fb) => { try { return JSON.parse(await readFile(new URL(p, DATA), 'utf8')); } catch { return fb; } };
+const writeData = (p, v) => writeFile(new URL(p, DATA), typeof v === 'string' ? v : JSON.stringify(v));
 const KEV_URL = 'https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json';
 const DELTA_URL = 'https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/deltaLog.json';
 const DAY = 86400000;
@@ -45,7 +51,8 @@ const clean = (s, max = 1200) => String(s ?? '').replace(/\s+/g, ' ').trim().sli
 const urlsFrom = text => [...new Set((String(text ?? '').match(/https:\/\/[^\s;,)]+/g) ?? [])
   .map(u => u.replace(/[?&]utm_[^&]*/g, '').replace(/[.?&]+$/, '')))].slice(0, 6);
 
-const old = await readJson('data/feed.json', { meta: {}, items: [] });
+const oldMeta = (await readData('feed.json', null))?.meta ?? (await readJson('data/feed.json', { meta: {} })).meta;
+const old = { meta: oldMeta, items: (await readData('items.json', null)) ?? (await readJson('data/feed.json', { items: [] })).items };
 const oldById = new Map(old.items.map(i => [i.id, i]));
 const items = new Map();
 const put = it => { it.seen = oldById.get(it.id)?.seen ?? now.toISOString(); items.set(it.id, it); };
@@ -127,7 +134,7 @@ for (const p of catalog.products.filter(p => p.allSev && p.nvdKeyword && !backfi
 // ---- Nachlauf 12 Monate für alle Quellen (fortsetzbar über mehrere Läufe) ----------
 // NVD liefert nur CVE-Nummern mit Schweregrad kritisch/hoch; Inhalte kommen aus der CVE-Liste.
 {
-  const bf = await readJson('data/backfill.json', null);
+  const bf = (await readData('backfill.json', null)) ?? (await readJson('data/backfill.json', null));
   const st = bf?.version === 1 ? bf : { version: 1, todo: [], queue: [], done: false };
   if (!st.done && !st.todo.length && !st.queue.length) {
     for (let k = 0; k < 4; k++) for (const sev of ['cvssV3Severity=CRITICAL', 'cvssV4Severity=CRITICAL', 'cvssV3Severity=HIGH', 'cvssV4Severity=HIGH'])
@@ -157,7 +164,7 @@ for (const p of catalog.products.filter(p => p.allSev && p.nvdKeyword && !backfi
   };
   await Promise.all(Array.from({ length: 16 }, worker));
   if (!st.todo.length && !st.queue.length) st.done = true;
-  await writeFile(new URL('data/backfill.json', ROOT), JSON.stringify(st));
+  await writeData('backfill.json', st);
   console.log(`Nachlauf 12 Monate: ${added} übernommen, noch ${st.queue.length} zu prüfen, ${st.todo.length} NVD-Abfragen offen${st.done ? ' – abgeschlossen' : ''}`);
 }
 
@@ -233,7 +240,7 @@ for (const it of items.values()) it.products = matchItem(it);
 // frei; Texte werden ohne Zustimmung des BSI NICHT übernommen.
 const CSAF_META = 'https://cert-bund.de/.well-known/csaf/provider-metadata.json';
 const WID_DAYS = 60;
-const widMap = await readJson('data/wid.json', { since: null, cves: {} });
+const widMap = (await readData('wid.json', null)) ?? (await readJson('data/wid.json', { since: null, cves: {} }));
 let widNew = 0, widErr = 0;
 try {
   const meta = await getJson(CSAF_META, 2);
@@ -287,14 +294,14 @@ try {
 // BSI-Zuordnungen 365 Tage behalten (auch für Lücken, die erst später in den Feed kommen)
 const widKeep = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
 widMap.cves = Object.fromEntries(Object.entries(widMap.cves).filter(([, w]) => (w.date || '9999') >= widKeep));
-await writeFile(new URL('data/wid.json', ROOT), JSON.stringify(widMap));
+await writeData('wid.json', widMap);
 for (const it of items.values()) { const w = widMap.cves[it.id]; if (w) it.wid = { id: w.id, sev: w.sev }; else delete it.wid; }
 
 // ---- Weitere Quellen: GitHub Advisory DB, Red Hat, Siemens, Cisco, Microsoft, CERT-EU, CERT.at ----
 // Pro Lücke werden kurze Verweise (refs) gesammelt. Texte nur, wo die Lizenz es erlaubt (CC BY 4.0).
 const T_START = Date.now(), BUDGET = 16 * 60000;
 const timeLeft = () => Date.now() - T_START < BUDGET;
-const R = await readJson('data/refs.json', { src: {}, cves: {} });
+const R = (await readData('refs.json', null)) ?? (await readJson('data/refs.json', { src: {}, cves: {} }));
 const S = name => (R.src[name] ??= {});
 const addRef = (cve, ref) => {
   if (!/^(CVE-\d{4}-\d+|GHSA-[\w-]+)$/.test(cve ?? '')) return;
@@ -491,7 +498,7 @@ try {
     if (ms?.pn?.length) it.aff = [...new Set([...(it.aff ?? []), ...ms.pn])].slice(0, 25);
     if (ms?.ex && it.level !== 1) { it.level = 1; it.exploited = true; it.why = 'msrc'; }
   }
-  await writeFile(new URL('data/refs.json', ROOT), JSON.stringify(R));
+  await writeData('refs.json', R);
   console.log('Quellen:', Object.entries(stat).map(([k, v]) => `${k}: ${v}`).join(' · '));
 }
 
@@ -537,12 +544,44 @@ const feed = {
     generated: now.toISOString(), cveSince: newest, backfilled: [...backfilled], backfillVersion: 2,
     epssDay: epssOk && epssFail === 0 ? epssDay : (fullEpss ? old.meta.epssDay ?? null : epssDay),
     kevVersion: kev.catalogVersion, kevReleased: kev.dateReleased,
-    counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length, wid: list.filter(i => i.wid).length },
+    counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length, wid: list.filter(i => i.wid).length, dev: list.filter(i => i.src === 'ghsa').length },
   },
   items: list,
 };
-const same = JSON.stringify(old.items) === JSON.stringify(feed.items) && old.meta.cveSince === newest;
-const fresh = old.meta.generated && now - new Date(old.meta.generated) < 3 * 3600000; // spätestens alle 3 h neuer Zeitstempel
-if (same && fresh && !process.argv.includes('--force')) console.log('Keine Änderungen.');
-else await writeFile(new URL('data/feed.json', ROOT), JSON.stringify(feed));
+// Ausgabe: schlanke Liste (feed.json, feed-dev.json) + Details in 64 Teilen (d/NN.json) + voller Stand (items.json)
+const shard = id => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return String(h % 64).padStart(2, '0'); };
+const slim = it => {
+  const o = { id: it.id, src: it.src, level: it.level, date: it.date, vendor: it.vendor, product: it.product, title: it.title.slice(0, 140),
+    cvss: it.cvss ?? null, products: it.products, seen: it.seen, k: effectKind(it) };
+  for (const f of ['epss', 'epssPct', 'why', 'eco']) if (it[f] != null) o[f] = it[f];
+  if (it.exploited) o.exploited = true; if (it.ransomware) o.ransomware = true;
+  if (it.products.length) { if (it.aff?.length) o.aff = it.aff; if (it.ver?.length) o.ver = it.ver; }
+  if (it.wid) o.w = 1; if (it.refs?.length) o.r = it.refs.length;
+  return o;
+};
+const shards = {};
+for (const it of list) (shards[shard(it.id)] ??= {})[it.id] = { desc: it.desc, links: it.links, cwes: it.cwes, due: it.due, wid: it.wid, refs: it.refs };
+await writeData('items.json', list);
+await writeData('feed.json', { meta: feed.meta, items: list.filter(i => i.src !== 'ghsa').map(slim) });
+await writeData('feed-dev.json', { items: list.filter(i => i.src === 'ghsa').map(slim) });
+for (const [k, v] of Object.entries(shards)) await writeData(`d/${k}.json`, v);
+
+// Art der Lücke (für die verständliche Erklärung) – gleiche Logik wie früher im Browser
+function effectKind(it) {
+  const CWE = { rce: [77, 78, 94, 95, 502, 434, 917, 1336, 74, 88], mem: [416, 122, 121, 787, 119, 120, 125, 190, 191, 415, 843, 822, 824, 476, 908],
+    auth: [287, 306, 288, 798, 862, 863, 284, 639, 290, 285, 294, 1390, 259, 321], priv: [269, 264, 59, 362, 266, 250, 732, 427, 426],
+    sqli: [89], xss: [79, 80], path: [22, 23, 36, 73], ssrf: [918], info: [200, 201, 209, 532, 522, 312, 319], dos: [400, 770, 674, 835], csrf: [352] };
+  const d = `${it.title} ${it.desc}`.toLowerCase();
+  if (/code execution|execut\w* (arbitrary |remote |malicious )?(code|commands?)|command injection|code injection/.test(d)) return 'rce';
+  for (const c of it.cwes ?? []) for (const [k, ids] of Object.entries(CWE)) if (ids.includes(+String(c).replace('CWE-', ''))) return k;
+  if (/privilege|elevat/.test(d)) return 'priv';
+  if (/authentication bypass|bypass|unauthenticated|unauthorized/.test(d)) return 'auth';
+  if (/sql injection/.test(d)) return 'sqli';
+  if (/cross-site scripting|xss/.test(d)) return 'xss';
+  if (/traversal/.test(d)) return 'path';
+  if (/denial.of.service/.test(d)) return 'dos';
+  if (/disclos|leak|expos/.test(d)) return 'info';
+  if (/overflow|use.after.free|memory corruption|out-of-bounds/.test(d)) return 'mem';
+  return 'other';
+}
 console.log(`Feed: ${list.length} Meldungen (${feed.meta.counts.exploited} aktiv angegriffen, ${feed.meta.counts.critical} kritisch, ${feed.meta.counts.high} hoch) · ${scanned} neue CVEs geprüft, ${failed} Fehler · EPSS: ${epssOk} Werte, ${epssFail} Fehler · WID: ${widNew} Zuordnungen, ${widErr} Fehler, ${list.filter(i => i.wid).length} Meldungen verknüpft`);

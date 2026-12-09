@@ -1,4 +1,4 @@
-/* IT-Sicherheitsradar – Prototyp. Reines Frontend, liest data/feed.json und data/catalog.json. */
+/* IT-Sicherheitsradar – Prototyp. Reines Frontend; Daten aus dem Branch "data" (feed.json, feed-dev.json, d/NN.json), Katalog aus data/catalog.json. */
 'use strict';
 
 const DAY = 86400000;
@@ -48,6 +48,7 @@ const CWE = {
 };
 const CWE_KIND = new Map(Object.entries(CWE).flatMap(([k, ids]) => ids.map(i => ['CWE-' + i, k])));
 function effectKind(it) {
+  if (it.k) return it.k;
   const d = (it.title + ' ' + it.desc).toLowerCase();
   if (/code execution|execut\w* (arbitrary |remote |malicious )?(code|commands?)|command injection|code injection/.test(d)) return 'rce';
   for (const c of it.cwes) if (CWE_KIND.has(c)) return CWE_KIND.get(c);
@@ -575,7 +576,16 @@ function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   const sheet = $('#sheet');
   let html = null;
-  if (h.startsWith('d=')) { const it = state.byId.get(h.slice(2)); html = it && detailHtml(it); }
+  if (h.startsWith('d=')) {
+    const it = state.byId.get(h.slice(2));
+    if (it && !it._full) { // Details nachladen
+      if (sheet.hidden) sheetReturn = scrollY;
+      $('#sheetIn').innerHTML = '<button class="back" data-act="back">‹ Zurück</button><p class="empty">Lädt …</p>'; sheet.hidden = false; document.body.style.overflow = 'hidden';
+      loadDetail(it).then(() => { if (location.hash.slice(1) === 'd=' + encodeURIComponent(it.id) || decodeURIComponent(location.hash.slice(1)) === 'd=' + it.id) route(); });
+      return;
+    }
+    html = it && detailHtml(it);
+  }
   else if (h.startsWith('g=')) html = groupHtml(h.slice(2));
   if (html) {
     if (sheet.hidden) sheetReturn = scrollY;
@@ -670,10 +680,22 @@ document.addEventListener('click', e => {
 addEventListener('hashchange', route);
 
 // ---- Start -----------------------------------------------------------------
+const RAW = 'https://raw.githubusercontent.com/SquaredP/it-sicherheitsradar/data/';
+const DATA_BASE = /github\.io$/.test(location.hostname) || new URLSearchParams(location.search).has('raw') ? RAW : 'data/';
+const getJ = async u => { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
+const shardOf = id => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return String(h % 64).padStart(2, '0'); };
+const shardCache = new Map();
+async function loadDetail(it) {
+  const k = shardOf(it.id);
+  if (!shardCache.has(k)) shardCache.set(k, getJ(DATA_BASE + `d/${k}.json`).catch(() => ({})));
+  const d = (await shardCache.get(k))[it.id];
+  Object.assign(it, { desc: '', links: [], cwes: [], ...(d ?? {}), _full: true });
+}
 async function load() {
   const get = async u => { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
   try {
-    [state.feed, state.catalog] = await Promise.all([get('data/feed.json'), get('data/catalog.json')]);
+    [state.feed, state.catalog] = await Promise.all([getJ(DATA_BASE + 'feed.json'), get('data/catalog.json')]);
+    for (const i of state.feed.items) if (i.desc !== undefined) i._full = true; // alter Gesamt-Feed (lokal)
   } catch (err) {
     $('#view').innerHTML = `<section class="hero l2">${ALERT}<div><h1>Daten konnten nicht geladen werden</h1><p>Bitte prüfe deine Internetverbindung und versuche es erneut.</p><button class="btn" onclick="location.reload()">Erneut versuchen</button></div></section>`;
     return;
@@ -686,5 +708,11 @@ async function load() {
   $('#stand').textContent = 'Stand ' + gen.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + (age > 6 ? ' · evtl. veraltet' : '');
   route();
   store.set('lastVisit', new Date().toISOString());
+  // Open-Source-Pakete im Hintergrund nachladen
+  getJ(DATA_BASE + 'feed-dev.json').then(dev => {
+    for (const i of dev.items) { if (!state.byId.has(i.id)) { state.feed.items.push(i); state.byId.set(i.id, i); } }
+    state.feed.items.sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level);
+    if ($('#sheet').hidden) { const y = scrollY; render(); scrollTo(0, y); }
+  }).catch(() => {});
 }
 load();
