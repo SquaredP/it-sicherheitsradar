@@ -69,7 +69,9 @@ for (const v of kev.vulnerabilities) {
 
 // ---- 2) Neue kritische CVEs --------------------------------------------------
 const cveFrom = new Date(now - CVE_DAYS * DAY).toISOString();
-for (const i of old.items) if (i.src === 'cve' && i.date >= cveFrom.slice(0, 10) && !items.has(i.id)) items.set(i.id, i);
+// Unzugeordnete CVEs 30 Tage, Lücken in Katalogprodukten 12 Monate behalten
+const keepFrom = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
+for (const i of old.items) if (i.src === 'cve' && !items.has(i.id) && (i.date >= cveFrom.slice(0, 10) || (i.products?.length && i.date >= keepFrom))) items.set(i.id, i);
 
 let since = old.meta.cveSince ?? new Date(now - FIRST_RUN_DAYS * DAY).toISOString();
 let newest = since, scanned = 0, failed = 0;
@@ -98,7 +100,7 @@ try {
 // ---- Einmaliger Rückblick (12 Monate) für Produkte mit allSev+nvdKeyword, z. B. ServiceNow
 // Die NVD liefert nur die CVE-Nummern; Inhalte kommen aus der CVE-Liste.
 // "This product uses the NVD API but is not endorsed or certified by the NVD."
-const backfilled = new Set(old.meta.backfilled ?? []);
+const backfilled = new Set(old.meta.backfillVersion === 2 ? old.meta.backfilled ?? [] : []);
 for (const p of catalog.products.filter(p => p.allSev && p.nvdKeyword && !backfilled.has(p.id))) {
   try {
     const ids = new Set();
@@ -273,7 +275,7 @@ let epssOk = 0, epssFail = 0;
 const list = [...items.values()].sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level || b.id.localeCompare(a.id));
 const feed = {
   meta: {
-    generated: now.toISOString(), cveSince: newest, backfilled: [...backfilled],
+    generated: now.toISOString(), cveSince: newest, backfilled: [...backfilled], backfillVersion: 2,
     epssDay: epssOk && epssFail === 0 ? epssDay : (fullEpss ? old.meta.epssDay ?? null : epssDay),
     kevVersion: kev.catalogVersion, kevReleased: kev.dateReleased,
     counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length, wid: list.filter(i => i.wid).length },
