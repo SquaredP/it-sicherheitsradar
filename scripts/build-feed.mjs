@@ -266,8 +266,9 @@ try {
   }
   if (widErr <= 5) widMap.since = newest;
 } catch (e) { console.warn('CERT-Bund CSAF nicht verarbeitet:', e.message); }
-// nur Einträge behalten, die zu Meldungen im Feed gehören
-widMap.cves = Object.fromEntries(Object.entries(widMap.cves).filter(([c]) => items.has(c)));
+// BSI-Zuordnungen 365 Tage behalten (auch für Lücken, die erst später in den Feed kommen)
+const widKeep = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
+widMap.cves = Object.fromEntries(Object.entries(widMap.cves).filter(([, w]) => (w.date || '9999') >= widKeep));
 await writeFile(new URL('data/wid.json', ROOT), JSON.stringify(widMap));
 for (const it of items.values()) { const w = widMap.cves[it.id]; if (w) it.wid = { id: w.id, sev: w.sev }; else delete it.wid; }
 
