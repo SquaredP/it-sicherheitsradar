@@ -133,3 +133,11 @@ main{overflow-x:hidden}
 .box details ul{margin-top:6px}
 .markrow .btn{font-size:14px;padding:0 10px}
 .sheet{bottom:calc(var(--tab) + env(safe-area-inset-bottom))}
+.refs{list-style:none;padding:0!important}.refs li{padding:8px 0;border-top:1px solid var(--line);font-size:14.5px}.refs li:first-child{border-top:0;padding-top:0}
+.vchip{display:inline-block;margin-top:8px;font-size:12px;font-weight:600;border-radius:999px;padding:2px 9px}
+.vchip.yes{background:var(--l1bg);color:var(--l1)}.vchip.no{background:var(--line);color:var(--muted)}
+.verrow{padding:0 14px 10px}.verrow .search{margin:0;min-height:40px;font-size:14px}
+.wchips{display:flex;flex-wrap:wrap;gap:8px}
+.wiz .step{font-size:12.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:4px}
+.card.demo{transition:transform .45s ease-in-out}
+.tabs a[data-tab=home] b{background:var(--l1)}

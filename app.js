@@ -22,6 +22,7 @@ const state = {
   lastVisit: store.get('lastVisit', null),
   all: { level: 0, days: 30, q: '', limit: 40, st: 0 },
   homeDays: 30, appsCtx: 'alle', appsQ: '',
+  ver: store.get('ver', {}), prodRx: new Map(), showNo: false, wiz: null,
   ack: new Set(store.get('ack', []).filter(k => !k.includes('|'))), pin: new Set(store.get('pin', []).filter(k => !k.includes('|'))), showAck: false, confirm: null,
 };
 
@@ -100,7 +101,7 @@ const kwHit = it => {
 };
 const myProducts = it => it.products.filter(p => state.sel.has(p));
 const isMine = it => myProducts(it).length > 0 || !!kwHit(it);
-const isNew = it => state.lastVisit && it.seen > state.lastVisit;
+const isNew = it => !!state.lastVisit && it.seen > state.lastVisit && daysAgo(it.date) <= 14;
 
 /** Fasst viele gleichartige Lücken eines Tages (z. B. Patchday) zu einer Sammelmeldung zusammen.
  *  Markierungen (erledigt/angeheftet) gelten immer für einzelne Lücken; eine Sammelmeldung
@@ -133,17 +134,17 @@ function tagsHtml(it) {
 }
 function cardHtml(e) {
   if (e.t === 'grp') {
-    const crit = e.items.filter(i => i.level === 2).length, hot = e.items.filter(i => i.epss >= 0.1).length;
+    const crit = e.items.filter(i => i.level === 2).length, hot = e.items.filter(i => i.epss >= 0.1).length, vy = e.items.filter(i => verStatus(i) === 'yes').length;
     const ids = e.items.map(i => i.id);
     return `<a class="card l-${e.level}${allIn(state.pin, ids) ? ' pinned' : ''}${allIn(state.ack, ids) ? ' done' : ''}" data-key="${esc(e.key)}" href="#g=${encodeURIComponent(e.key)}">
       <div class="meta"><span class="badge">${LEVEL[e.level].name}</span><span>${dateDe(e.date)}</span>${e.items.some(isNew) ? '<span class="new">Neu</span>' : ''}</div>
       <h3>${esc(grpName(e))}: ${e.items.length} neue Sicherheitslücken</h3>
-      <p>${crit ? `Davon ${crit} dringend. ` : ''}${hot ? `${hot} mit hohem Angriffsrisiko. ` : ''}Mit einem aktuellen Update sind in der Regel alle auf einmal behoben.</p></a>`;
+      <p>${crit ? `Davon ${crit} dringend. ` : ''}${hot ? `${hot} mit hohem Angriffsrisiko. ` : ''}Mit einem aktuellen Update sind in der Regel alle auf einmal behoben.</p>${vy ? `<span class="vchip yes">${vy} betreffen deine Version</span>` : ''}</a>`;
   }
   const it = e.it;
   return `<a class="card l-${it.level}${state.pin.has(it.id) ? ' pinned' : ''}${state.ack.has(it.id) ? ' done' : ''}" data-key="${esc(it.id)}" href="#d=${encodeURIComponent(it.id)}">
     <div class="meta"><span class="badge">${LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span>${isNew(it) ? '<span class="new">Neu</span>' : ''}${it.level > 1 ? riskChip(it) : ''}</div>
-    <h3>${esc(titleDe(it))}</h3><p>${esc(teaser(it))}</p>${tagsHtml(it)}</a>`;
+    <h3>${esc(titleDe(it))}</h3><p>${esc(teaser(it))}</p>${tagsHtml(it)}${verChip(it)}</a>`;
 }
 const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.6v5.9c0 4.7 3.2 8.6 8 10 4.8-1.4 8-5.3 8-10V5.6z"/><path d="m8.6 12 2.4 2.4 4.4-4.8"/></svg>';
 const ALERT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17v.2"/></svg>';
@@ -151,6 +152,7 @@ const ALERT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 
 // ---- Ansichten ----------------------------------------------------------------
 function viewHome() {
   const nSel = state.sel.size + state.kw.length;
+  if (!nSel && !store.get('wizDone', false)) return viewWizard();
   if (!nSel) {
     const hot = state.feed.items.filter(i => i.level === 1).slice(0, 5);
     return `<section class="hero setup">${SHIELD}<div><h1>Was nutzt du?</h1>
@@ -162,8 +164,11 @@ function viewHome() {
   const from = new Date(Date.now() - state.homeDays * DAY).toISOString().slice(0, 10);
   const mineAll = state.feed.items.filter(isMine);
   const mine = mineAll.filter(i => i.date >= from);
-  const open = mine.filter(i => !state.ack.has(i.id));
-  const openItems = open.filter(i => !state.pin.has(i.id));
+  const open = mine.filter(i => !state.ack.has(i.id) && verStatus(i) !== 'no');
+  const notMe = mine.filter(i => !state.ack.has(i.id) && !state.pin.has(i.id) && verStatus(i) === 'no');
+  const openAll = open.filter(i => !state.pin.has(i.id));
+  const newItems = openAll.filter(isNew);
+  const openItems = openAll.filter(i => !isNew(i));
   const pinnedItems = mineAll.filter(i => state.pin.has(i.id));
   const ackedItems = mine.filter(i => state.ack.has(i.id) && !state.pin.has(i.id));
   const n1 = open.filter(i => i.level === 1 && daysAgo(i.date) <= 14).length;
@@ -175,15 +180,54 @@ function viewHome() {
       : `<section class="hero">${SHIELD}<div><h1>Alles ruhig</h1><p>Für deine Auswahl gibt es in den letzten 14 Tagen keine dringenden Warnungen.</p></div></section>`;
   const urgent = e => (e.level === 1 && daysAgo(e.date) <= 14 ? 0 : 1);
   const list = entries(openItems, true, 'm').sort((a, b) => urgent(a) - urgent(b));
+  const fresh = entries(newItems, true, 'n').sort((a, b) => urgent(a) - urgent(b));
+  const nop = entries(notMe, true, 'x');
   const pinned = entries(pinnedItems, true, 'p');
   const acked = entries(ackedItems, true, 'd');
   const more = mineAll.length > mine.length && state.homeDays < 365;
-  return `${hero}${pinned.length ? `<div class="sec"><h2>Angeheftet</h2><span>${pinned.length}</span></div>${pinned.map(cardHtml).join('')}` : ''}
+  return `${hero}${fresh.length ? `<div class="sec"><h2>Neu seit deinem letzten Besuch</h2><span>${newItems.length}</span></div>${fresh.map(cardHtml).join('')}<button class="btn ghost wide" data-act="seen">Alle als gesehen markieren</button>` : ''}${pinned.length ? `<div class="sec"><h2>Angeheftet</h2><span>${pinned.length}</span></div>${pinned.map(cardHtml).join('')}` : ''}
     ${state.ack.size + state.pin.size ? "" : `<p class="swipehint">Tipp: Nach links wischen = erledigt, nach rechts = anheften.</p>`}
     <div class="sec"><h2>Meldungen für dich</h2><span>letzte ${state.homeDays === 365 ? '12 Monate' : state.homeDays + ' Tage'}</span></div>
     ${list.length ? list.map(cardHtml).join('') : '<p class="empty">Keine Meldungen in diesem Zeitraum.</p>'}
     ${more ? '<button class="btn ghost wide" data-act="homeMore">Ältere Meldungen anzeigen</button>' : ''}
+    ${nop.length ? `<button class="btn ghost wide" data-act="showNo">${state.showNo ? 'Ausblenden' : `${notMe.length} vermutlich nicht betroffen (laut deiner Version)`}</button>${state.showNo ? `<div class="acked">${nop.map(cardHtml).join('')}</div>` : ''}` : ''}
     ${acked.length ? `<button class="btn ghost wide" data-act="showAck">${state.showAck ? 'Erledigte ausblenden' : `${acked.length} erledigte anzeigen`}</button>${state.showAck ? `<div class="acked">${acked.map(cardHtml).join('')}</div>` : ''}` : ''}`;
+}
+
+// ---- Einrichtung beim ersten Start ------------------------------------------------
+function detectDevice() {
+  const ua = navigator.userAgent, out = [];
+  const ipad = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+  if (/Windows NT/.test(ua)) out.push('windows');
+  else if (/iPhone|iPad|iPod/.test(ua) || ipad) out.push('ios');
+  else if (/Android/.test(ua)) { out.push('android'); if (/SM-|Samsung/i.test(ua)) out.push('samsung'); }
+  else if (/Mac OS X/.test(ua)) out.push('macos');
+  else if (/Linux|CrOS/.test(ua)) out.push('linux');
+  if (/Edg\//.test(ua)) out.push('edge');
+  else if (/Firefox\/|FxiOS/.test(ua)) out.push('firefox');
+  else if (/Chrome\/|CriOS/.test(ua)) out.push('chrome');
+  else if (/Safari\//.test(ua)) out.push('safari');
+  return out;
+}
+const WIZ = [
+  { t: 'Welche Geräte und Apps nutzt du?', h: 'Wir haben dein aktuelles Gerät schon vorausgewählt.', ids: ['windows', 'macos', 'ios', 'android', 'samsung', 'linux', 'chrome', 'edge', 'firefox', 'safari', 'office', 'whatsapp', 'signal', 'zoom', 'acrobat', '7zip', 'thunderbird'] },
+  { t: 'Was steht bei dir zu Hause?', h: 'Router, Speicher und Smart Home sind beliebte Angriffsziele.', ids: ['fritzbox', 'tplink', 'netgear', 'asus', 'dlink', 'synology', 'qnap', 'unifi', 'homeassistant', 'hp', 'plex', 'wordpress', 'nextcloud'] },
+  { t: 'Nutzt du die App auch beruflich?', h: 'Dann wähle die Systeme, die du nutzt oder betreust.', ask: true, ids: ['exchange', 'sharepoint', 'windowsserver', 'azure', 'teams', 'vmware', 'cisco', 'fortinet', 'paloalto', 'citrix', 'ivanti', 'sophos', 'sap', 'servicenow', 'atlassian', 'veeam', 'gitlab', 'eco-npm', 'eco-pip'] },
+];
+function viewWizard() {
+  const w = (state.wiz ??= { step: 0, pick: new Set(detectDevice()), job: null });
+  const s = WIZ[w.step];
+  const chips = s.ids.filter(id => state.prod.has(id)).map(id => `<button class="chip" data-act="wizPick" data-id="${id}" aria-pressed="${w.pick.has(id)}">${esc(state.prod.get(id).name)}</button>`).join('');
+  const body = s.ask && w.job === null
+    ? `<div class="markrow"><button class="btn" data-act="wizJob" data-v="1">Ja</button><button class="btn ghost" data-act="wizJob" data-v="0">Nein, nur privat</button></div>`
+    : `<div class="wchips">${chips}</div>`;
+  return `<section class="hero setup wiz">${SHIELD}<div><p class="step">Schritt ${w.step + 1} von ${WIZ.length}</p><h1>${s.t}</h1><p>${s.h}</p></div></section>
+    ${body}
+    <div class="markrow" style="margin-top:18px">
+      ${w.step ? '<button class="btn ghost" data-act="wizBack">Zurück</button>' : '<button class="btn ghost" data-act="wizSkip">Überspringen</button>'}
+      ${s.ask && w.job === null ? '' : `<button class="btn" data-act="wizNext">${w.step === WIZ.length - 1 ? `Fertig (${w.pick.size})` : 'Weiter'}</button>`}
+    </div>
+    <p class="hint" style="margin-top:16px">Alles lässt sich später unter „Meine Apps“ ändern – dort gibt es über 130 Produkte und eigene Suchbegriffe.</p>`;
 }
 
 function viewAll() {
@@ -203,6 +247,7 @@ function viewAll() {
     ${list.length > a.limit ? '<button class="btn ghost wide" data-act="allMore">Mehr laden</button>' : ''}`;
 }
 
+const VER_HINT = { windows: '24H2 oder Windows 11', windowsserver: 'Server 2022', macos: '15.2', ios: '18.2', android: '15', chrome: '131.0.6778.86', firefox: '133.0', edge: '131.0', fritzbox: '8.00', servicenow: 'Xanadu', vmware: 'ESXi 8.0', fortinet: '7.4.5', exchange: '2019' };
 function viewApps() {
   const q = state.appsQ.trim().toLowerCase(), ctx = state.appsCtx;
   const chip = (v, label) => `<button class="chip" data-act="ctx" data-v="${v}" aria-pressed="${ctx === v}">${label}</button>`;
@@ -210,7 +255,7 @@ function viewApps() {
     const rows = state.catalog.products.filter(p => p.g === g.id && (!q || p.name.toLowerCase().includes(q)) &&
       (ctx === 'alle' || p.ctx === 'beide' || p.ctx === ctx || state.sel.has(p.id)));
     return rows.length ? `<section class="grp"><h3>${esc(g.name)}</h3>${rows.map(p =>
-      `<label class="row"><span>${esc(p.name)}</span><input type="checkbox" data-pid="${p.id}" ${state.sel.has(p.id) ? 'checked' : ''}></label>`).join('')}</section>` : '';
+      `<label class="row"><span>${esc(p.name)}</span><input type="checkbox" data-pid="${p.id}" ${state.sel.has(p.id) ? 'checked' : ''}></label>${state.sel.has(p.id) && !p.g.startsWith('dev') ? `<div class="verrow"><input class="search" data-ver="${p.id}" value="${esc(state.ver[p.id] ?? '')}" placeholder="Version (optional), z. B. ${esc(VER_HINT[p.id] ?? '1.2.3')}" maxlength="30" aria-label="Version von ${esc(p.name)}"></div>` : ''}`).join('')}</section>` : '';
   }).join('');
   return `<p class="hint">Schalte ein, was du nutzt oder betreust. Die Auswahl bleibt nur auf diesem Gerät gespeichert.</p>
     <input class="search" id="aq" type="search" placeholder="Produkt suchen" value="${esc(state.appsQ)}" aria-label="Produkte durchsuchen">
@@ -225,6 +270,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '0.7', d: '2026-12-09', n: ['Neue Quellen: GitHub Advisory Database (Open-Source-Pakete), Red Hat, Microsoft, Siemens, Cisco, CERT-EU, CERT.at – jeweils 12 Monate', 'Microsoft-bestätigte Angriffe werden als „Sofort handeln“ eingestuft', 'Einrichtung in drei Schritten beim ersten Start, mit Erkennung deines Geräts', '„Neu seit deinem letzten Besuch“ oben in „Für mich“ und als Zahl am Tab', 'Kurze Vorführung der Wischgeste beim ersten Start', 'Optionale Versionsangabe je Produkt: Meldungen, die deine Version nicht betreffen, werden aussortiert', 'Betroffene Versionen in den technischen Details', 'Neue Produktgruppe „Software-Entwicklung“ (npm, PyPI, Maven, Go, NuGet u. a.)'] },
   { v: '0.6', d: '2026-12-09', n: ['Rückschau über 12 Monate für alle Quellen; ältere Meldungen werden automatisch entfernt', 'Filter „Offen / Angeheftet / Erledigt“ unter „Alle“ – versehentlich erledigte Meldungen wiederfinden', 'Markierungen und Produktauswahl zurücksetzen (Info → Deine Daten)', 'Erneuter Tipp auf einen Tab oder auf das Logo springt nach oben bzw. zu „Für mich“', 'Markierungen gelten jetzt je Lücke – auch innerhalb von Sammelmeldungen', 'Versionshinweise'] },
   { v: '0.5', d: '2026-12-09', n: ['Wischen nach links = erledigt, nach rechts = anheften, mit „Rückgängig“', 'Grüner Haken und Pinnnadel auf markierten Meldungen', 'Feed-Aktualisierung beschleunigt und stabilisiert'] },
   { v: '0.4', d: '2026-12-09', n: ['Verweise auf deutsche Sicherheitsmeldungen des BSI (CERT-Bund)', 'ServiceNow, SAP, VMware, Fortinet, Palo Alto u. a.: auch mittlere Lücken, 12 Monate rückwirkend', 'Info-Bereich mit Datenschutz, Quellen und Fehlermeldung über GitHub'] },
@@ -255,6 +301,12 @@ function viewInfo() {
         <li>${ext('FIRST EPSS', 'https://www.first.org/epss')}: Angriffsrisiko. See EPSS at https://www.first.org/epss.</li>
         <li>${ext('NVD', 'https://nvd.nist.gov/')}: Abgleich von CVE-Nummern für ältere Herstellermeldungen. This product uses the NVD API but is not endorsed or certified by the NVD.</li>
         <li>${ext('ServiceNow', 'https://support.servicenow.com/')}: Lücken aus der CVE-Liste; Support-Artikel werden nur verlinkt.</li>
+        <li>${ext('GitHub Advisory Database', 'https://github.com/advisories')}: Lücken in Open-Source-Paketen, inkl. behobener Versionen. Lizenz ${ext('CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/')}; Texte gekürzt.</li>
+        <li>${ext('Red Hat Security Data', 'https://access.redhat.com/security/data')}: Einstufung und Updates (CC BY 4.0, © Red Hat, Inc.).</li>
+        <li>${ext('Microsoft Security Update Guide', 'https://msrc.microsoft.com/update-guide')}: Einstufung, bestätigte Angriffe und KB-Nummern; nur Fakten und Link.</li>
+        <li>${ext('Siemens ProductCERT', 'https://www.siemens.com/cert')} und ${ext('Cisco PSIRT', 'https://sec.cloudapps.cisco.com/security/center/publicationListing.x')}: Kennung, Einstufung und Link zum Original.</li>
+        <li>${ext('CERT-EU', 'https://cert.europa.eu/publications/security-advisories/')}: Titel und Link (CC BY 4.0, © CERT-EU).</li>
+        <li>${ext('CERT.at', 'https://www.cert.at/')}: nur Verweise auf Warnungen.</li>
         <li>${ext('BSI / CERT-Bund', 'https://wid.cert-bund.de/')}: nur Verweise auf deutsche Sicherheitsmeldungen und deren Risikostufe. Die Texte selbst werden nicht übernommen.</li>
       </ul></section>
     <section class="box"><h2>Datenschutz</h2>
@@ -302,8 +354,90 @@ function riskBox(it) {
 }
 
 // ---- Detail --------------------------------------------------------------------
+// ---- Weitere Quellen je Lücke ----------------------------------------------------
+const lnk = (u, t) => { try { const h = new URL(u); return h.protocol === 'https:' ? `<a href="${esc(h.href)}" target="_blank" rel="noopener noreferrer">${t} ›</a>` : ''; } catch { return ''; } };
+function refsBox(it) {
+  const rows = (it.refs ?? []).map(r => {
+    const sev = r.sev ? ` · Einstufung „${esc(r.sev)}“` : '';
+    switch (r.s) {
+      case 'msrc': return `<li><b>Microsoft</b>${sev}${r.ex ? ' · <b>Angriffe von Microsoft bestätigt</b>' : r.likely ? ' · Ausnutzung laut Microsoft wahrscheinlich' : ''}${r.kb?.length ? ` · Update ${r.kb.map(k => 'KB' + esc(k)).join(', ')}` : ''}<br>${lnk(r.u, 'Security Update Guide')}</li>`;
+      case 'ghsa': return `<li><b>Open-Source-Paket</b>: ${esc((r.pk ?? []).map(p => p.replace(':', ' · ')).join(', '))}${r.fix?.length ? `<br>Behoben in: ${esc(r.fix.join(', '))}` : '<br>Noch keine behobene Version bekannt'}<br>${lnk(r.u, 'GitHub Advisory Database')}</li>`;
+      case 'redhat': return `<li><b>Red Hat</b>${sev}${r.adv?.length ? ` · Updates ${esc(r.adv.join(', '))}` : ''}<br>${lnk(r.u, 'Red Hat CVE-Seite')}</li>`;
+      case 'siemens': return `<li><b>Siemens ProductCERT</b>: ${esc(r.id)}${sev}<br>${lnk(r.u, 'Hinweis bei Siemens')}</li>`;
+      case 'cisco': return `<li><b>Cisco</b>: ${esc(r.id)}${sev}<br>${lnk(r.u, 'Cisco Security Advisory')}</li>`;
+      case 'certeu': return `<li><b>CERT-EU</b>: ${esc(r.t || r.id)}<br>${lnk(r.u, 'Advisory ' + esc(r.id))}</li>`;
+      case 'certat': return `<li><b>CERT.at</b> (Österreich): Warnung${r.d ? ' vom ' + new Date(r.d + 'T12:00:00').toLocaleDateString('de-DE') : ''}<br>${lnk(r.u, 'Warnung lesen')}</li>`;
+      default: return '';
+    }
+  }).filter(Boolean);
+  return rows.length ? `<section class="box"><h2>Weitere Quellen</h2><ul class="refs">${rows.join('')}</ul><p class="note">Externe Links. Keine Verbindung zu den genannten Stellen.</p></section>` : '';
+}
+
+// ---- Versionsabgleich (optional je Produkt) ------------------------------------
+const vparts = v => String(v).trim().replace(/^v/i, '').split(/[.\-+_ ]/).filter(Boolean);
+function vcmp(a, b) {
+  const x = vparts(a), y = vparts(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const p = x[i] ?? '0', q = y[i] ?? '0';
+    const np = /^\d+$/.test(p), nq = /^\d+$/.test(q);
+    const c = np && nq ? (+p) - (+q) : p.localeCompare(q, 'en', { numeric: true });
+    if (c) return c < 0 ? -1 : 1;
+  }
+  return 0;
+}
+const numVer = v => /^v?\d+(\.\d+)*([.\-][\w]+)?$/i.test(String(v).trim());
+function inRange(uv, e) { // e = [name, from, op, to] oder GHSA-Bereich in e[3]
+  const [, from, op, to] = e;
+  if (!op && /[<>=]/.test(to)) { // GHSA: ">= 1.0, < 1.4.2"
+    const conds = [...to.matchAll(/([<>]=?|=)\s*v?([\w.\-]+)/g)];
+    if (!conds.length) return null;
+    return conds.every(([, o, v]) => { const c = vcmp(uv, v); return o === '<' ? c < 0 : o === '<=' ? c <= 0 : o === '>' ? c > 0 : o === '>=' ? c >= 0 : c === 0; });
+  }
+  if (!op) return from && numVer(from) ? vcmp(uv, from) === 0 : null;
+  if (!numVer(to)) return null;
+  if (from && numVer(from) && vcmp(uv, from) < 0) return false;
+  return op === '<' ? vcmp(uv, to) < 0 : vcmp(uv, to) <= 0;
+}
+const norm = s => String(s).toLowerCase().replace(/[\s_\-]+/g, '');
+function verStatusFor(it, pid, uv) {
+  const rx = state.prodRx.get(pid) ?? [];
+  const rel = n => !rx.length || rx.some(r => r.test(n));
+  if (numVer(uv)) {
+    const res = (it.ver ?? []).filter(e => rel(e[0]) || !e[0]).map(e => inRange(uv, e)).filter(r => r !== null);
+    return !res.length ? 'unknown' : res.some(Boolean) ? 'yes' : 'no';
+  }
+  const names = [...(it.aff ?? []), ...(it.ver ?? []).map(e => e[0])].filter(n => n && rel(n));
+  if (!names.length) return 'unknown';
+  if (names.some(n => norm(n).includes(norm(uv)))) return 'yes';
+  return names.some(n => /\d/.test(n)) ? 'no' : 'unknown';
+}
+/** 'yes' | 'no' | 'unknown' | null (keine Versionsangabe für passende Produkte) */
+function verStatus(it) {
+  const mine = myProducts(it);
+  if (!mine.length) return null;
+  const withV = mine.filter(p => state.ver[p]);
+  if (!withV.length) return null;
+  if (withV.length < mine.length || kwHit(it)) { // ein Produkt ohne Version passt ebenfalls
+    const r = withV.map(p => verStatusFor(it, p, state.ver[p]));
+    return r.includes('yes') ? 'yes' : null;
+  }
+  const r = withV.map(p => verStatusFor(it, p, state.ver[p]));
+  return r.includes('yes') ? 'yes' : r.every(x => x === 'no') ? 'no' : 'unknown';
+}
+const verChip = it => { const v = verStatus(it); return v === 'yes' ? '<span class="vchip yes">Deine Version betroffen</span>' : v === 'no' ? '<span class="vchip no">Deine Version wohl nicht betroffen</span>' : ''; };
+function verList(it) {
+  const v = (it.ver ?? []).slice(0, 8);
+  if (!v.length) return '';
+  const f = ([n, from, op, to]) => `${esc(n)}: ${!op && /[<>=]/.test(to) ? esc(to) : op ? `${from ? `ab ${esc(from)} ` : ''}bis ${op === '<' ? 'vor ' : ''}${esc(to)}` : esc(from)}`;
+  return `<dt>Versionen</dt><dd>${v.map(f).join('<br>')}</dd>`;
+}
+
 function adviceHtml(it) {
   const li = [];
+  const gh = (it.refs ?? []).find(r => r.s === 'ghsa' && r.fix?.length);
+  if (gh) li.push(`Aktualisiere das Paket auf <b>${esc(gh.fix.join(', '))}</b> oder neuer.`);
+  const ms = (it.refs ?? []).find(r => r.s === 'msrc' && r.kb?.length);
+  if (ms) li.push(`Microsoft liefert die Korrektur mit ${ms.kb.map(k => 'KB' + esc(k)).join(', ')} – über Windows Update bzw. Microsoft Update.`);
   const kb = it.links.find(u => /support\.servicenow\.com\/kb/.test(u));
   if (kb) li.push(`ServiceNow beschreibt betroffene Versionen und Patches im <a href="${esc(kb)}" target="_blank" rel="noopener noreferrer">Support-Artikel</a> (Anmeldung im Now Support nötig).`);
   if (it.level === 1) {
@@ -311,7 +445,7 @@ function adviceHtml(it) {
     li.push('Gibt es noch kein Update: Befolge die Hinweise des Herstellers oder nutze das Produkt vorerst nicht.');
   } else if (it.level === 2) li.push('Installiere das Update, sobald es verfügbar ist – am besten noch heute.');
   else li.push('Spiele das Update bei nächster Gelegenheit ein.');
-  const prods = [...myProducts(it), ...it.products.filter(p => !state.sel.has(p))].map(p => state.prod.get(p)).filter(Boolean);
+  const prods = (myProducts(it).length ? myProducts(it) : it.products).map(p => state.prod.get(p)).filter(Boolean);
   for (const p of prods.filter(p => p.upd).slice(0, 2)) li.push(`<b>${esc(p.name)}:</b> ${esc(p.upd)}`);
   if (prods.some(p => p.ctx === 'beruf') || !prods.length) li.push('Im Unternehmen: Gib die Meldung an deine IT-Abteilung weiter, wenn du das System nicht selbst betreust.');
   return `<ul>${li.map(x => `<li>${x}</li>`).join('')}</ul>`;
@@ -319,7 +453,9 @@ function adviceHtml(it) {
 const linkLi = u => { try { const h = new URL(u); return h.protocol === 'https:' ? `<li><a href="${esc(h.href)}" target="_blank" rel="noopener noreferrer">${esc(h.hostname.replace(/^www\./, ''))}${esc(h.pathname.length > 1 ? h.pathname.slice(0, 40) : '')}</a></li>` : ''; } catch { return ''; } };
 function detailHtml(it) {
   const mine = isMine(it);
-  const links = [`https://www.cve.org/CVERecord?id=${it.id}`, ...it.links];
+  const links = [...(it.id.startsWith('CVE-') ? [`https://www.cve.org/CVERecord?id=${it.id}`] : []), ...it.links];
+  const vs = verStatus(it);
+  const verTxt = vs === 'yes' ? 'Ja – deine angegebene Version liegt im betroffenen Bereich.' : vs === 'no' ? 'Vermutlich nicht – deine angegebene Version wird nicht als betroffen genannt. Prüfe es im Zweifel beim Hersteller.' : null;
   return `<button class="back" data-act="back">‹ Zurück</button>
     <div class="l-${it.level}"><div class="meta"><span class="badge">${LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span></div>
     <h1 id="sheetTitle">${esc(titleDe(it))}</h1>${tagsHtml(it)}
@@ -329,16 +465,18 @@ function detailHtml(it) {
     <section class="box"><h2>Was kann passieren?</h2><p>${EFFECT[effectKind(it)]}</p></section>
     ${riskBox(it)}
     <section class="box"><h2>Bin ich betroffen?</h2>
-      <p>${mine ? 'Wahrscheinlich ja: Das Produkt gehört zu deiner Auswahl. Ob genau deine Version betroffen ist, steht in den Hinweisen des Herstellers.' : 'Nur wenn du das genannte Produkt nutzt. Es gehört nicht zu deiner Auswahl.'}</p></section>
+      <p>${verTxt ?? (mine ? 'Wahrscheinlich ja: Das Produkt gehört zu deiner Auswahl. Ob genau deine Version betroffen ist, steht in den Hinweisen des Herstellers.' + (Object.keys(state.ver).length ? '' : ' Tipp: Unter „Meine Apps“ kannst du deine Version angeben.') : 'Nur wenn du das genannte Produkt nutzt. Es gehört nicht zu deiner Auswahl.')}</p></section>
     <section class="box act"><h2>Was soll ich tun?</h2>${adviceHtml(it)}</section>
     ${widBox(it)}
+    ${refsBox(it)}
     <details class="box"><summary>Technische Details</summary>
       <dl><dt>Kennung</dt><dd>${esc(it.id)}</dd>
         ${it.cvss ? `<dt>Schweregrad</dt><dd>${esc(it.cvss)} von 10 (CVSS)</dd>` : ''}
         ${it.epss != null ? `<dt>EPSS</dt><dd>${(it.epss * 100).toLocaleString('de-DE', { maximumFractionDigits: 2 })} % (Perzentil ${Math.round((it.epssPct ?? 0) * 100)})</dd>` : ''}
         ${it.cwes.length ? `<dt>Art</dt><dd>${esc(it.cwes.join(', '))}</dd>` : ''}
         ${it.due ? `<dt>Frist</dt><dd>${new Date(it.due + 'T12:00:00').toLocaleDateString('de-DE')} (Vorgabe für US-Behörden)</dd>` : ''}
-        <dt>Quelle</dt><dd>${it.src === 'kev' ? 'CISA KEV-Katalog' : 'CVE-Programm'}</dd>${it.wid ? `<dt>BSI</dt><dd>${esc(it.wid.id)}</dd>` : ''}</dl>
+        ${verList(it)}
+        <dt>Quelle</dt><dd>${{ kev: 'CISA KEV-Katalog', cve: 'CVE-Programm', ghsa: 'GitHub Advisory Database (CC BY 4.0)' }[it.src] ?? ''}${it.why === 'msrc' ? ' · Angriffe von Microsoft bestätigt' : ''}</dd>${it.wid ? `<dt>BSI</dt><dd>${esc(it.wid.id)}</dd>` : ''}</dl>
       <p class="orig" lang="en">${esc(it.title)}${it.title && it.desc ? ' – ' : ''}${esc(it.desc)}</p>
       <ul class="links">${links.map(linkLi).join('')}</ul></details>
     <p class="note">Erklärung automatisch vereinfacht. Maßgeblich sind die Angaben des Herstellers.</p>
@@ -410,11 +548,25 @@ const endSwipe = () => {
 document.addEventListener('pointerup', endSwipe);
 document.addEventListener('pointercancel', () => { if (sw) { sw.c.classList.remove('swiping', 'armed'); sw.c.style.transform = ''; sw = null; } });
 
+// Einmalige Vorführung der Wischgeste (nur Touch-Geräte)
+function swipeDemo() {
+  if (store.get('swipeDemo', false) || !matchMedia('(pointer: coarse)').matches) return;
+  const c = document.querySelector('#view .card[data-key]'); if (!c) return;
+  store.set('swipeDemo', true);
+  const step = (dir, label, x, t) => setTimeout(() => { c.dataset.dir = dir; c.dataset.label = label; c.classList.add('swiping', 'demo'); c.style.transform = `translateX(${x}px)`; }, t);
+  const back = t => setTimeout(() => { c.style.transform = ''; }, t);
+  step('ack', '✓ Erledigt', -96, 700); back(1500);
+  step('pin', 'Anheften', 96, 2200); back(3000);
+  setTimeout(() => { c.classList.remove('swiping', 'demo'); delete c.dataset.dir; }, 3500);
+}
+
 // ---- Routing & Ereignisse -------------------------------------------------------
 const VIEWS = { home: viewHome, all: viewAll, apps: viewApps, info: viewInfo };
 let tab = 'home', sheetReturn = 0;
 function render() {
   $('#view').innerHTML = VIEWS[tab]();
+  updBadge();
+  if (tab === 'home') swipeDemo();
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   const n = state.sel.size + state.kw.length, b = $('#selCount');
   b.hidden = !n; b.textContent = n;
@@ -436,6 +588,16 @@ function route() {
   if (t !== tab || !wasOpen) { tab = t; render(); if (!wasOpen) scrollTo(0, 0); }
   if (wasOpen) scrollTo(0, sheetReturn);
 }
+function wizFinish() {
+  for (const id of state.wiz.pick) if (state.prod.has(id)) state.sel.add(id);
+  saveSel(); store.set('wizDone', true); state.wiz = null; render(); scrollTo(0, 0);
+}
+function updBadge() {
+  const t = document.querySelector('.tabs a[data-tab=home]'); if (!t || !state.feed) return;
+  const n = state.feed.items.filter(i => isMine(i) && isNew(i) && !state.ack.has(i.id)).length;
+  let b = t.querySelector('b'); if (!b) { b = document.createElement('b'); t.append(b); }
+  b.hidden = !n; b.textContent = n > 99 ? '99+' : n;
+}
 const saveSel = () => { store.set('sel', [...state.sel]); store.set('kw', state.kw); };
 
 document.addEventListener('click', e => {
@@ -444,6 +606,13 @@ document.addEventListener('click', e => {
   if (act === 'back') { history.length > 1 ? history.back() : (location.hash = '#' + tab); return; }
   if (act === 'share') { const it = state.byId.get(decodeURIComponent(location.hash.slice(3))); navigator.share({ title: titleDe(it), text: teaser(it), url: location.href }).catch(() => {}); return; }
   if (act === 'showAck') state.showAck = !state.showAck;
+  if (act === 'showNo') state.showNo = !state.showNo;
+  if (act === 'seen') { state.lastVisit = new Date().toISOString(); store.set('lastVisit', state.lastVisit); updBadge(); }
+  if (act === 'wizPick') { const w = state.wiz; w.pick.has(b.dataset.id) ? w.pick.delete(b.dataset.id) : w.pick.add(b.dataset.id); }
+  if (act === 'wizJob') { state.wiz.job = b.dataset.v === '1'; if (!state.wiz.job) return wizFinish(); }
+  if (act === 'wizBack') { state.wiz.step--; state.wiz.job = null; }
+  if (act === 'wizNext') { if (state.wiz.step < WIZ.length - 1) state.wiz.step++; else return wizFinish(); }
+  if (act === 'wizSkip') { store.set('wizDone', true); location.hash = '#apps'; return; }
   if (act === 'undo') { undo?.(); undo = null; $('#toast').hidden = true; }
   if (act === 'mark') { mark(b.dataset.kind, b.dataset.key); render(); route(); return; }
   if (act === 'reset') {
@@ -463,12 +632,16 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const pid = e.target.dataset?.pid; if (!pid) return;
-  e.target.checked ? state.sel.add(pid) : state.sel.delete(pid);
+  e.target.checked ? state.sel.add(pid) : (state.sel.delete(pid), delete state.ver[pid], store.set('ver', state.ver));
   saveSel();
+  const y = scrollY; render(); scrollTo(0, y);
   const n = state.sel.size + state.kw.length, b = $('#selCount'); b.hidden = !n; b.textContent = n;
 });
 let deb;
+let verT;
 document.addEventListener('input', e => {
+  const vp = e.target.dataset?.ver;
+  if (vp) { clearTimeout(verT); verT = setTimeout(() => { const v = e.target.value.trim(); if (v) state.ver[vp] = v; else delete state.ver[vp]; store.set('ver', state.ver); }, 300); return; }
   if (e.target.id !== 'q' && e.target.id !== 'aq') return;
   const id = e.target.id; clearTimeout(deb);
   deb = setTimeout(() => {
@@ -507,6 +680,7 @@ async function load() {
   }
   state.byId = new Map(state.feed.items.map(i => [i.id, i]));
   state.prod = new Map(state.catalog.products.map(p => [p.id, p]));
+  state.prodRx = new Map(state.catalog.products.map(p => [p.id, p.m.filter(r => r.p).map(r => { try { return new RegExp(r.p, 'i'); } catch { return null; } }).filter(Boolean)]));
   state.sel = new Set([...state.sel].filter(p => state.prod.has(p)));
   const gen = new Date(state.feed.meta.generated), age = (Date.now() - gen) / 3600000;
   $('#stand').textContent = 'Stand ' + gen.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + (age > 6 ? ' · evtl. veraltet' : '');

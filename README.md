@@ -29,8 +29,14 @@ Die Auswahl der Nutzer liegt nur im `localStorage` des Browsers.
 | [CVE-Liste](https://github.com/CVEProject/cvelistV5) | CVE Terms of Use (Weitergabe auch kommerziell, MITRE-Copyright-Hinweis nötig) | eingebunden |
 | [FIRST EPSS](https://www.first.org/epss) | frei nutzbar, Quellenangabe erbeten („See EPSS at https://www.first.org/epss“) | eingebunden |
 | NVD API | Public Domain, Pflichthinweis „not endorsed or certified by the NVD“ | nur CVE-Nummern für einmaligen Rückblick |
+| [GitHub Advisory Database](https://github.com/github/advisory-database) | CC BY 4.0 | eingebunden (Open-Source-Pakete) |
+| [Red Hat Security Data](https://access.redhat.com/security/data) | CC BY 4.0 | eingebunden (Einstufung, Errata) |
+| Microsoft Security Update Guide (CVRF-API) | keine Lizenz veröffentlicht – nur Fakten + Link | eingebunden |
+| Siemens ProductCERT (CSAF) | Siemens-Sonderbedingungen, Link zum Original Pflicht | eingebunden (Kennung, Einstufung, Link) |
+| Cisco PSIRT (CSAF) | nur Fakten + Link | eingebunden |
+| CERT-EU | CC BY 4.0 | eingebunden (Titel, Link) |
+| CERT.at | keine Lizenz – nur Link | eingebunden |
 | ServiceNow Support-KB | ServiceNow Terms of Use (proprietär) | nur Verlinkung |
-| GitHub Advisory Database | CC BY 4.0 | optional |
 | ENISA EUVD | Nutzungsbedingungen vor Einbindung klären | offen |
 | BSI / CERT-Bund (CSAF) | BSI-Nutzungsbedingungen: Verlinken frei, Texte nur nach Zustimmung | nur Verweis + Risikostufe |
 

@@ -31,6 +31,10 @@
   {
    "id": "ai",
    "name": "KI & Automatisierung"
+  },
+  {
+   "id": "dev",
+   "name": "Software-Entwicklung (Open-Source-Pakete)"
   }
  ],
  "products": [
@@ -1345,6 +1349,114 @@
      "p": "open webui"
     }
    ]
+  },
+  {
+   "id": "eco-npm",
+   "name": "npm-Pakete (JavaScript/Node.js)",
+   "g": "dev",
+   "ctx": "beruf",
+   "m": [
+    {
+     "e": "npm"
+    }
+   ],
+   "upd": "Paket auf die im Hinweis genannte Version (oder neuer) aktualisieren, z. B. über den Paketmanager bzw. Dependabot."
+  },
+  {
+   "id": "eco-pip",
+   "name": "Python-Pakete (PyPI)",
+   "g": "dev",
+   "ctx": "beruf",
+   "m": [
+    {
+     "e": "pip"
+    }
+   ],
+   "upd": "Paket auf die im Hinweis genannte Version (oder neuer) aktualisieren, z. B. über den Paketmanager bzw. Dependabot."
+  },
+  {
+   "id": "eco-maven",
+   "name": "Java-Bibliotheken (Maven)",
+   "g": "dev",
+   "ctx": "beruf",
+   "m": [
+    {
+     "e": "maven"
+    }
+   ],
+   "upd": "Paket auf die im Hinweis genannte Version (oder neuer) aktualisieren, z. B. über den Paketmanager bzw. Dependabot."
+  },
+  {
+   "id": "eco-go",
+   "name": "Go-Module",
+   "g": "dev",
+   "ctx": "beruf",
+   "m": [
+    {
+     "e": "go"
+    }
+   ],
+   "upd": "Paket auf die im Hinweis genannte Version (oder neuer) aktualisieren, z. B. über den Paketmanager bzw. Dependabot."
+  },
+  {
+   "id": "eco-nuget",
+   "name": ".NET-Pakete (NuGet)",
+   "g": "dev",
+   "ctx": "beruf",
+   "m": [
+    {
+     "e": "nuget"
+    }
+   ],
+   "upd": "Paket auf die im Hinweis genannte Version (oder neuer) aktualisieren, z. B. über den Paketmanager bzw. Dependabot."
+  },
+  {
+   "id": "eco-composer",
+   "name": "PHP-Pakete (Composer)",
+   "g": "dev",
+   "ctx": "beruf",
+   "m": [
+    {
+     "e": "composer"
+    }
+   ],
+   "upd": "Paket auf die im Hinweis genannte Version (oder neuer) aktualisieren, z. B. über den Paketmanager bzw. Dependabot."
+  },
+  {
+   "id": "eco-rubygems",
+   "name": "Ruby-Gems",
+   "g": "dev",
+   "ctx": "beruf",
+   "m": [
+    {
+     "e": "rubygems"
+    }
+   ],
+   "upd": "Paket auf die im Hinweis genannte Version (oder neuer) aktualisieren, z. B. über den Paketmanager bzw. Dependabot."
+  },
+  {
+   "id": "eco-rust",
+   "name": "Rust-Crates",
+   "g": "dev",
+   "ctx": "beruf",
+   "m": [
+    {
+     "e": "rust"
+    }
+   ],
+   "upd": "Paket auf die im Hinweis genannte Version (oder neuer) aktualisieren, z. B. über den Paketmanager bzw. Dependabot."
+  },
+  {
+   "id": "eco-actions",
+   "name": "GitHub Actions",
+   "g": "dev",
+   "ctx": "beruf",
+   "m": [
+    {
+     "e": "actions"
+    }
+   ],
+   "upd": "Paket auf die im Hinweis genannte Version (oder neuer) aktualisieren, z. B. über den Paketmanager bzw. Dependabot."
   }
  ]
 }

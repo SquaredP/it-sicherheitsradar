@@ -18,12 +18,14 @@ jobs:
         with:
           node-version: 24
       - run: node scripts/build-feed.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Änderungen übernehmen
         run: |
           if [ -z "$(git status --porcelain data/)" ]; then echo "unverändert"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/feed.json data/wid.json data/backfill.json
+          git add data/
           git commit -m "Feed aktualisiert"
           git pull --rebase -X theirs origin main || true
           git push

@@ -26,19 +26,19 @@ const getJson = async (url, tries = 3) => {
 const catalog = await readJson('data/catalog.json');
 const rules = catalog.products.map(p => ({
   id: p.id,
-  m: p.m.map(r => ({ v: r.v && new RegExp(r.v, 'i'), p: r.p && new RegExp(r.p, 'i') })),
+  m: p.m.map(r => ({ v: r.v && new RegExp(r.v, 'i'), p: r.p && new RegExp(r.p, 'i'), e: r.e })),
 }));
 // Jede Regel prüft den Hersteller und jeden betroffenen Produktnamen einzeln (nicht zusammengeklebt),
 // damit z. B. ".NET installed on Windows" nicht als Windows-Lücke zählt.
 const ALL_SEV = new Set(catalog.products.filter(p => p.allSev).map(p => p.id));
-const matchProducts = (vendor, names) => {
+const matchProducts = (vendor, names, eco = []) => {
   const list = names.filter(Boolean);
-  return rules.filter(r => r.m.some(x => (!x.v || x.v.test(vendor)) && (!x.p || list.some(n => x.p.test(n))))).map(r => r.id);
+  return rules.filter(r => r.m.some(x => x.e ? eco.includes(x.e) : (!x.v || x.v.test(vendor)) && (!x.p || list.some(n => x.p.test(n))))).map(r => r.id);
 };
 const GENERIC = /^(multiple products|n\/a|unknown|)$/i;
 const matchItem = it => {
   const names = it.aff?.length ? it.aff : [it.product];
-  return matchProducts(it.vendor, names.every(n => GENERIC.test(n)) ? [it.title] : names.concat(it.src === 'kev' && /multiple/i.test(it.product) ? [it.title] : []));
+  return matchProducts(it.vendor, names.every(n => GENERIC.test(n)) ? [it.title] : names.concat(it.src === 'kev' && /multiple/i.test(it.product) ? [it.title] : []), it.eco ?? []);
 };
 
 const clean = (s, max = 1200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -69,7 +69,7 @@ for (const v of kev.vulnerabilities) {
 // ---- 2) Neue kritische CVEs --------------------------------------------------
 // Aufbewahrung: alle Quellen 365 Tage, Älteres fällt weg
 const keepFrom = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
-for (const i of old.items) if (i.src === 'cve' && !items.has(i.id) && i.date >= keepFrom) items.set(i.id, i);
+for (const i of old.items) if ((i.src === 'cve' || i.src === 'ghsa') && !items.has(i.id) && i.date >= keepFrom) items.set(i.id, i);
 
 let since = old.meta.cveSince ?? new Date(now - FIRST_RUN_DAYS * DAY).toISOString();
 let newest = since, scanned = 0, failed = 0;
@@ -173,6 +173,7 @@ function fromCve(rec) {
   const desc = clean((cna.descriptions ?? []).find(d => /^en/i.test(d.lang))?.value);
   if (!desc || /^rejected|\*\* ?reject/i.test(desc)) return null;
   const affAll = [...new Set(aff.map(a => na(a.product)).filter(Boolean))].slice(0, 15);
+  const ver = verOf(cna);
   const products = matchItem({ vendor, product, aff: affAll, title: clean(cna.title, 240), src: 'cve' });
   // Produkte mit allSev (z. B. ServiceNow): alle Lücken, auch mittlere – sonst ab CVSS 7
   const allSev = products.some(p => ALL_SEV.has(p));
@@ -185,21 +186,38 @@ function fromCve(rec) {
     vendor, product, title: clean(cna.title, 200), desc: desc.slice(0, 450),
     exploited: false, ransomware: false, due: null, cwes,
     links: (cna.references ?? []).map(r => r.url).filter(u => /^https:\/\//.test(u)).slice(0, 4),
-    aff: affAll, products,
+    aff: affAll, ver, products,
   };
+}
+// Betroffene Versionen kompakt: [Produkt, ab Version, '<' | '<=' | '', bis Version]
+function verOf(cna) {
+  const out = [];
+  for (const a of cna.affected ?? []) for (const v of a.versions ?? []) {
+    if (v.status && v.status !== 'affected') continue;
+    const op = v.lessThan ? '<' : v.lessThanOrEqual ? '<=' : '';
+    const to = clean(v.lessThan ?? v.lessThanOrEqual ?? '', 40);
+    const from = clean(v.version ?? '', 40);
+    if (!from && !to) continue;
+    out.push([clean(a.product ?? '', 60), from === '0' && to ? '' : from, op, to === '*' ? '' : to]);
+    if (out.length >= 12) return out;
+  }
+  return out;
 }
 
 // ---- Ältere Meldungen ohne vollständige Produktliste einmalig nachladen
 {
   const cveUrl = id => { const [, y, n] = id.split('-'); return `https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/${y}/${Math.floor(+n / 1000)}xxx/${id}.json`; };
-  const queue = [...items.values()].filter(i => i.src === 'cve' && !i.aff);
+  for (const it of items.values()) if (it.src === 'kev') { const o = oldById.get(it.id); if (o?.ver) { it.ver = o.ver; it.aff = o.aff; } }
+  const queue = [...items.values()].filter(i => (i.src === 'cve' && (!i.aff || !i.ver)) || (i.src === 'kev' && !i.ver));
   let done = 0;
   const worker = async () => {
     for (let it; (it = queue.pop());) {
       try {
         const rec = await getJson(cveUrl(it.id), 2);
         const names = (rec.containers?.cna?.affected ?? []).map(a => a.product).filter(p => p && !/^(n\/a|unknown|unspecified)$/i.test(p));
-        it.aff = [...new Set(names.map(p => clean(p, 80)))].slice(0, 15); done++;
+        const n = [...new Set(names.map(p => clean(p, 80)))];
+        it.aff = (it.src === 'kev' ? [...new Set([it.product, ...n])] : n).slice(0, 15);
+        it.ver = verOf(rec.containers?.cna ?? {}); done++;
       } catch { /* nächster Lauf */ }
     }
   };
@@ -271,6 +289,211 @@ const widKeep = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
 widMap.cves = Object.fromEntries(Object.entries(widMap.cves).filter(([, w]) => (w.date || '9999') >= widKeep));
 await writeFile(new URL('data/wid.json', ROOT), JSON.stringify(widMap));
 for (const it of items.values()) { const w = widMap.cves[it.id]; if (w) it.wid = { id: w.id, sev: w.sev }; else delete it.wid; }
+
+// ---- Weitere Quellen: GitHub Advisory DB, Red Hat, Siemens, Cisco, Microsoft, CERT-EU, CERT.at ----
+// Pro Lücke werden kurze Verweise (refs) gesammelt. Texte nur, wo die Lizenz es erlaubt (CC BY 4.0).
+const T_START = Date.now(), BUDGET = 16 * 60000;
+const timeLeft = () => Date.now() - T_START < BUDGET;
+const R = await readJson('data/refs.json', { src: {}, cves: {} });
+const S = name => (R.src[name] ??= {});
+const addRef = (cve, ref) => {
+  if (!/^(CVE-\d{4}-\d+|GHSA-[\w-]+)$/.test(cve ?? '')) return;
+  const list = (R.cves[cve] ??= []);
+  const i = list.findIndex(r => r.s === ref.s && r.id === ref.id);
+  if (i >= 0) list[i] = ref; else list.push(ref);
+};
+const yearAgo = new Date(now - KEV_DAYS * DAY);
+const sevDe = s => ({ critical: 'kritisch', important: 'hoch', high: 'hoch', moderate: 'mittel', medium: 'mittel', low: 'niedrig' }[String(s).toLowerCase()] ?? '');
+const stat = {};
+const getText = async (url, opt = {}) => { const r = await fetch(url, { ...opt, signal: AbortSignal.timeout(120000) }); if (!r.ok) throw new Error(`${r.status} ${url}`); return r.text(); };
+
+// a) GitHub Advisory Database (CC BY 4.0): Open-Source-Pakete
+try {
+  const st = S('ghsa'); let n = 0, created = 0;
+  const hdr = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}) };
+  for (const sev of ['critical', 'high']) {
+    const key = 'since_' + sev;
+    let url = `https://api.github.com/advisories?type=reviewed&severity=${sev}&per_page=100&sort=updated&direction=asc&updated=%3E%3D${(st[key] ?? yearAgo.toISOString()).slice(0, 10)}`;
+    while (url && timeLeft()) {
+      const r = await fetch(url, { headers: hdr, signal: AbortSignal.timeout(60000) });
+      if (!r.ok) throw new Error(`GHSA ${r.status}`);
+      const arr = await r.json();
+      for (const a of arr) {
+        n++; st[key] = a.updated_at;
+        if (a.withdrawn_at) continue;
+        const pk = (a.vulnerabilities ?? []).filter(v => v.package?.name);
+        const ecos = [...new Set(pk.map(v => v.package.ecosystem))];
+        const fix = pk.filter(v => v.first_patched_version).map(v => `${v.package.name} ${typeof v.first_patched_version === 'string' ? v.first_patched_version : v.first_patched_version.identifier}`).slice(0, 4);
+        const id = a.cve_id || a.ghsa_id, date = (a.published_at ?? '').slice(0, 10);
+        addRef(id, { s: 'ghsa', id: a.ghsa_id, u: a.html_url, pk: pk.map(v => `${v.package.ecosystem}:${v.package.name}`).slice(0, 4), fix, d: date });
+        if (!items.has(id) && date >= yearAgo.toISOString().slice(0, 10)) {
+          const score = a.cvss_severities?.cvss_v4?.score || a.cvss_severities?.cvss_v3?.score || a.cvss?.score || null;
+          const it = {
+            id, src: 'ghsa', level: sev === 'critical' ? 2 : 3, cvss: score, date,
+            vendor: ecos.join(', '), product: [...new Set(pk.map(v => v.package.name))].slice(0, 3).join(', '),
+            title: clean(a.summary, 200), desc: clean(String(a.description ?? '').replace(/[#*`>_\[\]]/g, ' '), 450),
+            exploited: false, ransomware: false, due: null, cwes: (a.cwes ?? []).map(c => c.cwe_id).slice(0, 4),
+            links: [a.html_url], eco: ecos, aff: [...new Set(pk.map(v => v.package.name))].slice(0, 15),
+            ver: pk.slice(0, 12).map(v => [v.package.name, '', '', String(v.vulnerable_version_range ?? '')]),
+          };
+          it.products = matchItem(it);
+          if (it.products.length || it.level === 2) { put(it); created++; }
+        }
+      }
+      const next = (r.headers.get('link') ?? '').match(/<([^>]+)>;\s*rel="next"/);
+      url = next ? next[1] : null;
+    }
+  }
+  stat.ghsa = `${n} geprüft, ${created} neu`;
+} catch (e) { stat.ghsa = 'Fehler: ' + e.message; }
+
+// b) Red Hat Security Data API (CC BY 4.0): Einstufung + Errata
+try {
+  const st = S('redhat'); let n = 0;
+  const after = st.backfilled ? new Date(now - 21 * DAY).toISOString().slice(0, 10) : yearAgo.toISOString().slice(0, 10);
+  for (let page = st.backfilled ? 1 : (st.page ?? 1); timeLeft(); page++) {
+    const arr = await getJson(`https://access.redhat.com/hydra/rest/securitydata/cve.json?after=${after}&per_page=1000&page=${page}`, 2);
+    if (!Array.isArray(arr) || !arr.length) { st.backfilled = true; delete st.page; break; }
+    for (const c of arr) {
+      n++;
+      if (!(c.advisories?.length) && !items.has(c.CVE)) continue;
+      addRef(c.CVE, { s: 'redhat', id: c.CVE, u: `https://access.redhat.com/security/cve/${c.CVE}`, sev: sevDe(c.severity), adv: (c.advisories ?? []).slice(0, 3), d: String(c.public_date ?? '').slice(0, 10) });
+    }
+    if (!st.backfilled) st.page = page + 1;
+  }
+  stat.redhat = `${n} geprüft${st.backfilled ? '' : ', Nachlauf läuft'}`;
+} catch (e) { stat.redhat = 'Fehler: ' + e.message; }
+
+// c) Hersteller-CSAF (Siemens, Cisco): nur Kennung, Einstufung, Link
+async function csafSource(name, metaUrl, label) {
+  const st = S(name); let n = 0;
+  const since = st.since ?? yearAgo.toISOString();
+  let newest = since;
+  const meta = await getJson(metaUrl, 2);
+  const urls = [];
+  for (const dist of meta.distributions ?? []) {
+    for (const f of dist.rolie?.feeds ?? []) {
+      if (!/^https:\/\//.test(f.url ?? '') || !/white|clear/i.test(f.tlp_label ?? 'CLEAR')) continue;
+      const feed = (await getJson(f.url, 2)).feed ?? {};
+      for (const en of feed.entry ?? []) {
+        const upd = String(en.updated ?? en.published ?? '');
+        const src = en.content?.src ?? (en.link ?? []).find(l => l.rel === 'self')?.href;
+        if (upd > since && /^https:\/\//.test(src ?? '')) { urls.push([upd, src]); }
+      }
+    }
+    if (/^https:\/\//.test(dist.directory_url ?? '') && !dist.rolie) {
+      const base = dist.directory_url.replace(/\/?$/, '/');
+      for (const x of (await getText(base + 'changes.csv')).split('\n').map(l => l.split(',').map(t => t.replace(/^"|"$/g, '').trim())))
+        if (x[0] && x[1] > since) urls.push([x[1], base + x[0]]);
+    }
+  }
+  urls.sort((a, b) => a[0].localeCompare(b[0]));
+  const queue = urls.slice(0, 1500);
+  const worker = async () => {
+    for (let e; (e = queue.shift()) && timeLeft();) {
+      try {
+        const d = await getJson(e[1], 2), doc = d.document ?? {};
+        const id = String(doc.tracking?.id ?? '').slice(0, 60);
+        const refs = doc.references ?? [];
+        const u = (refs.find(r => r.category === 'self' && /\.html?$|\/content\/|\/productcert\/html\//.test(r.url ?? '')) ?? refs.find(r => r.category === 'self' && !/\.json$/.test(r.url ?? '')) ?? {}).url;
+        const sev = sevDe(doc.aggregate_severity?.text ?? '');
+        const date = String(doc.tracking?.current_release_date ?? '').slice(0, 10);
+        for (const v of d.vulnerabilities ?? []) if (v.cve && /^https:\/\//.test(u ?? '')) addRef(v.cve, { s: name, id, u, sev, d: date });
+        n++; if (e[0] > newest) newest = e[0];
+      } catch { /* einzelnes Dokument überspringen */ }
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  st.since = newest;
+  return `${n} Dokumente${urls.length > n ? `, ${urls.length - n} offen` : ''}`;
+}
+for (const [name, url] of [['siemens', 'https://cert-portal.siemens.com/productcert/csaf/provider-metadata.json'], ['cisco', 'https://www.cisco.com/.well-known/csaf/provider-metadata.json']]) {
+  try { stat[name] = timeLeft() ? await csafSource(name, url) : 'übersprungen (Zeit)'; } catch (e) { stat[name] = 'Fehler: ' + e.message; }
+}
+
+// d) Microsoft Security Update Guide (CVRF-API): Einstufung, „wird angegriffen“, KB-Nummer
+try {
+  const st = S('msrc'); st.months ??= {}; let n = 0;
+  const hdr = { headers: { Accept: 'application/json' } };
+  const upd = JSON.parse(await getText('https://api.msrc.microsoft.com/cvrf/v3.0/updates', hdr)).value ?? [];
+  const months = upd.filter(m => new Date(m.InitialReleaseDate) >= yearAgo && st.months[m.ID] !== m.CurrentReleaseDate);
+  for (const m of months) {
+    if (!timeLeft()) break;
+    const doc = JSON.parse(await getText(m.CvrfUrl, hdr));
+    const names = new Map();
+    const walk = b => { for (const p of b?.FullProductName ?? []) names.set(p.ProductID, p.Value); for (const c of b?.Branch ?? []) walk(c); };
+    walk(doc.ProductTree); for (const p of doc.ProductTree?.FullProductName ?? []) names.set(p.ProductID, p.Value);
+    const rank = { critical: 4, important: 3, moderate: 2, low: 1 };
+    for (const v of doc.Vulnerability ?? []) {
+      if (!/^CVE-/.test(v.CVE ?? '')) continue;
+      let sev = '', ex = false, likely = false;
+      for (const t of v.Threats ?? []) {
+        const val = String(t.Description?.Value ?? '');
+        if (t.Type === 3 && (rank[val.toLowerCase()] ?? 0) > (rank[sev] ?? 0)) sev = val.toLowerCase();
+        if (t.Type === 1) { if (/Exploited:Yes/i.test(val)) ex = true; if (/Exploitation More Likely|Exploitation Detected/i.test(val)) likely = true; }
+      }
+      const kb = [...new Set((v.Remediations ?? []).filter(r => r.Type === 2).map(r => String(r.Description?.Value ?? '')).filter(x => /^\d{6,8}$/.test(x)))].slice(0, 3);
+      const pid = [...new Set((v.ProductStatuses ?? []).flatMap(s => s.ProductID ?? []))];
+      const pn = [...new Set(pid.map(i => String(names.get(i) ?? '').replace(/ for (x64|x86|ARM64|32-bit|64-bit)[^,]*$/i, '').replace(/ \(.*\)$/, '')).filter(Boolean))].slice(0, 12);
+      addRef(v.CVE, { s: 'msrc', id: v.CVE, u: `https://msrc.microsoft.com/update-guide/vulnerability/${v.CVE}`, sev: sevDe(sev), ex, likely, kb, pn, d: String(m.InitialReleaseDate).slice(0, 10) });
+      n++;
+    }
+    st.months[m.ID] = m.CurrentReleaseDate;
+  }
+  stat.msrc = `${months.length} Monate, ${n} CVEs`;
+} catch (e) { stat.msrc = 'Fehler: ' + e.message; }
+
+// e) CERT-EU (CC BY 4.0): Titel + Link
+try {
+  const st = S('certeu'); st.max ??= {}; let n = 0;
+  const y0 = now.getUTCFullYear();
+  for (const y of [y0 - 1, y0]) {
+    let miss = 0;
+    for (let k = (st.max[y] ?? 0) + 1; miss < 3 && timeLeft(); k++) {
+      const id = `${y}-${String(k).padStart(3, '0')}`, u = `https://cert.europa.eu/publications/security-advisories/${id}/`;
+      let j;
+      try { j = await getJson(u + 'json', 1); } catch { miss++; continue; }
+      miss = 0; st.max[y] = k; n++;
+      const txt = JSON.stringify(j);
+      const date = (String(j.publish_date ?? '').match(/(\d{2})-(\d{2})-(\d{4})/) ?? []).slice(1).reverse().join('-') || `${y}-01-01`;
+      for (const cve of new Set(txt.match(/CVE-\d{4}-\d{4,}/g) ?? [])) addRef(cve, { s: 'certeu', id, u, t: clean(j.title, 140), d: date });
+    }
+  }
+  stat.certeu = `${n} neue Advisories`;
+} catch (e) { stat.certeu = 'Fehler: ' + e.message; }
+
+// f) CERT.at: nur Link (keine Lizenz für Texte)
+try {
+  const xml = await getText('https://www.cert.at/cert-at.de.warnings.rss_2.0.xml');
+  let n = 0;
+  for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const link = (m[1].match(/<link>\s*(https:\/\/www\.cert\.at\/[^<\s]+)\s*<\/link>/) ?? [])[1];
+    const pd = (m[1].match(/<pubDate>([^<]+)<\/pubDate>/) ?? [])[1];
+    if (!link) continue;
+    const d = pd ? new Date(pd.replace(/GMT([+-]\d{4})/, '$1')).toISOString().slice(0, 10) : '';
+    for (const cve of new Set(m[1].match(/CVE-\d{4}-\d{4,}/g) ?? [])) { addRef(cve, { s: 'certat', id: link.split('/').pop().slice(0, 60), u: link, d }); n++; }
+  }
+  stat.certat = `${n} Verweise`;
+} catch (e) { stat.certat = 'Fehler: ' + e.message; }
+
+// Aufräumen (365 Tage) und an Meldungen hängen
+{
+  const keep = yearAgo.toISOString().slice(0, 10);
+  for (const [c, list] of Object.entries(R.cves)) {
+    const l = list.filter(r => !r.d || r.d >= keep);
+    if (l.length) R.cves[c] = l; else delete R.cves[c];
+  }
+  for (const it of items.values()) {
+    const refs = R.cves[it.id];
+    if (!refs) { delete it.refs; if (it.why === 'msrc') { it.level = it.cvss >= 9 ? 2 : 3; it.exploited = false; delete it.why; } continue; }
+    it.refs = refs;
+    const ms = refs.find(r => r.s === 'msrc');
+    if (ms?.pn?.length) it.aff = [...new Set([...(it.aff ?? []), ...ms.pn])].slice(0, 25);
+    if (ms?.ex && it.level !== 1) { it.level = 1; it.exploited = true; it.why = 'msrc'; }
+  }
+  await writeFile(new URL('data/refs.json', ROOT), JSON.stringify(R));
+  console.log('Quellen:', Object.entries(stat).map(([k, v]) => `${k}: ${v}`).join(' · '));
+}
 
 // ---- 3) EPSS (FIRST): Wahrscheinlichkeit eines Angriffs in den nächsten 30 Tagen --
 // Frei nutzbar, Quellenangabe erbeten: "See EPSS at https://www.first.org/epss".
