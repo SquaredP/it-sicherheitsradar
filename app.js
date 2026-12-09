@@ -133,17 +133,19 @@ function tagsHtml(it) {
   const k = kwHit(it); if (k) mine.push(`<span class="tag mine">„${esc(k)}“</span>`);
   return mine.length ? `<div class="tags">${mine.join('')}</div>` : '';
 }
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+const cact = (key, ids) => `<span class="cact"><span role="button" tabindex="0" class="ca${allIn(state.pin, ids) ? ' on' : ''}" data-act="mark" data-kind="pin" data-key="${esc(key)}" title="${allIn(state.pin, ids) ? 'Lösen' : 'Anheften'} (P)" aria-label="${allIn(state.pin, ids) ? 'Lösen' : 'Anheften'}">📌</span><span role="button" tabindex="0" class="ca ok${allIn(state.ack, ids) ? ' on' : ''}" data-act="mark" data-kind="ack" data-key="${esc(key)}" title="${allIn(state.ack, ids) ? 'Wieder offen' : 'Erledigt'} (E)" aria-label="${allIn(state.ack, ids) ? 'Wieder offen' : 'Als erledigt markieren'}">✓</span></span>`;
 function cardHtml(e) {
   if (e.t === 'grp') {
     const crit = e.items.filter(i => i.level === 2).length, hot = e.items.filter(i => i.epss >= 0.1).length, vy = e.items.filter(i => verStatus(i) === 'yes').length;
     const ids = e.items.map(i => i.id);
-    return `<a class="card l-${e.level}${allIn(state.pin, ids) ? ' pinned' : ''}${allIn(state.ack, ids) ? ' done' : ''}" data-key="${esc(e.key)}" href="#g=${encodeURIComponent(e.key)}">
+    return `<a class="card l-${e.level}${allIn(state.pin, ids) ? ' pinned' : ''}${allIn(state.ack, ids) ? ' done' : ''}" data-key="${esc(e.key)}" href="#g=${encodeURIComponent(e.key)}">${cact(e.key, ids)}
       <div class="meta"><span class="badge">${LEVEL[e.level].name}</span><span>${dateDe(e.date)}</span>${e.items.some(isNew) ? '<span class="new">Neu</span>' : ''}</div>
       <h3>${esc(grpName(e))}: ${e.items.length} neue Sicherheitslücken</h3>
       <p>${crit ? `Davon ${crit} dringend. ` : ''}${hot ? `${hot} mit hohem Angriffsrisiko. ` : ''}Mit einem aktuellen Update sind in der Regel alle auf einmal behoben.</p>${vy ? `<span class="vchip yes">${vy} betreffen deine Version</span>` : ''}</a>`;
   }
   const it = e.it;
-  return `<a class="card l-${it.level}${state.pin.has(it.id) ? ' pinned' : ''}${state.ack.has(it.id) ? ' done' : ''}" data-key="${esc(it.id)}" href="#d=${encodeURIComponent(it.id)}">
+  return `<a class="card l-${it.level}${state.pin.has(it.id) ? ' pinned' : ''}${state.ack.has(it.id) ? ' done' : ''}" data-key="${esc(it.id)}" href="#d=${encodeURIComponent(it.id)}">${cact(it.id, [it.id])}
     <div class="meta"><span class="badge">${LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span>${isNew(it) ? '<span class="new">Neu</span>' : ''}${it.level > 1 ? riskChip(it) : ''}</div>
     <h3>${esc(titleDe(it))}</h3><p>${esc(teaser(it))}</p>${tagsHtml(it)}${verChip(it)}</a>`;
 }
@@ -159,7 +161,7 @@ function viewHome() {
     return `<section class="hero setup">${SHIELD}<div><h1>Was nutzt du?</h1>
       <p>Wähle deine Geräte, Apps und Systeme aus. Dann zeigen wir dir nur die Warnungen, die dich wirklich betreffen – in verständlicher Sprache.</p>
       <a class="btn" href="#apps">Auswahl einrichten</a></div></section>
-      <div class="sec"><h2>Aktuell angegriffen</h2><span>weltweit</span></div>${hot.map(it => cardHtml({ t: 'one', it })).join('')}
+      <div class="sec"><h2>Aktuell angegriffen</h2><span>weltweit</span></div><div class="list">${hot.map(it => cardHtml({ t: 'one', it })).join('')}</div>
       <a class="btn ghost wide" href="#all">Alle Meldungen ansehen</a>`;
   }
   const from = new Date(Date.now() - state.homeDays * DAY).toISOString().slice(0, 10);
@@ -186,13 +188,13 @@ function viewHome() {
   const pinned = entries(pinnedItems, true, 'p');
   const acked = entries(ackedItems, true, 'd');
   const more = mineAll.length > mine.length && state.homeDays < 365;
-  return `${hero}${fresh.length ? `<div class="sec"><h2>Neu seit deinem letzten Besuch</h2><span>${newItems.length}</span></div>${fresh.map(cardHtml).join('')}<button class="btn ghost wide" data-act="seen">Alle als gesehen markieren</button>` : ''}${pinned.length ? `<div class="sec"><h2>Angeheftet</h2><span>${pinned.length}</span></div>${pinned.map(cardHtml).join('')}` : ''}
-    ${state.ack.size + state.pin.size ? "" : `<p class="swipehint">Tipp: Nach links wischen = erledigt, nach rechts = anheften.</p>`}
+  return `${hero}${fresh.length ? `<div class="sec"><h2>Neu seit deinem letzten Besuch</h2><span>${newItems.length}</span></div><div class="list">${fresh.map(cardHtml).join('')}</div><button class="btn ghost wide" data-act="seen">Alle als gesehen markieren</button>` : ''}${pinned.length ? `<div class="sec"><h2>Angeheftet</h2><span>${pinned.length}</span></div><div class="list">${pinned.map(cardHtml).join('')}</div>` : ''}
+    ${state.ack.size + state.pin.size ? "" : `<p class="swipehint">${TOUCH ? 'Tipp: Nach links wischen = erledigt, nach rechts = anheften.' : 'Tipp: Mit ✓ auf einer Karte erledigen, mit 📌 anheften – oder Tasten E und P.'}</p>`}
     <div class="sec"><h2>Meldungen für dich</h2><span>letzte ${state.homeDays === 365 ? '12 Monate' : state.homeDays + ' Tage'}</span></div>
-    ${list.length ? list.map(cardHtml).join('') : '<p class="empty">Keine Meldungen in diesem Zeitraum.</p>'}
+    ${list.length ? `<div class="list">${list.map(cardHtml).join('')}</div>` : '<p class="empty">Keine Meldungen in diesem Zeitraum.</p>'}
     ${more ? '<button class="btn ghost wide" data-act="homeMore">Ältere Meldungen anzeigen</button>' : ''}
-    ${nop.length ? `<button class="btn ghost wide" data-act="showNo">${state.showNo ? 'Ausblenden' : `${notMe.length} vermutlich nicht betroffen (laut deiner Version)`}</button>${state.showNo ? `<div class="acked">${nop.map(cardHtml).join('')}</div>` : ''}` : ''}
-    ${acked.length ? `<button class="btn ghost wide" data-act="showAck">${state.showAck ? 'Erledigte ausblenden' : `${acked.length} erledigte anzeigen`}</button>${state.showAck ? `<div class="acked">${acked.map(cardHtml).join('')}</div>` : ''}` : ''}`;
+    ${nop.length ? `<button class="btn ghost wide" data-act="showNo">${state.showNo ? 'Ausblenden' : `${notMe.length} vermutlich nicht betroffen (laut deiner Version)`}</button>${state.showNo ? `<div class="acked list">${nop.map(cardHtml).join('')}</div>` : ''}` : ''}
+    ${acked.length ? `<button class="btn ghost wide" data-act="showAck">${state.showAck ? 'Erledigte ausblenden' : `${acked.length} erledigte anzeigen`}</button>${state.showAck ? `<div class="acked list">${acked.map(cardHtml).join('')}</div>` : ''}` : ''}`;
 }
 
 // ---- Einrichtung beim ersten Start ------------------------------------------------
@@ -248,7 +250,7 @@ function viewAll() {
     <div class="filters">${fsel('level', 'Stufe', [[0, 'Alle'], [1, 'Sofort'], [2, 'Zeitnah'], [3, 'Im Blick']])}${fsel('days', 'Zeitraum', [[7, '7 Tage'], [30, '30 Tage'], [90, '90 Tage'], [0, '12 Monate']])}${fsel('st', 'Status', [[0, 'Alle'], [1, 'Offen'], [2, `Angeheftet (${state.pin.size})`], [3, `Erledigt (${state.ack.size})`]])}</div>
     ${a.level || a.days !== 30 || a.st ? '<button class="linkbtn" data-act="fReset">Filter zurücksetzen</button>' : ''}
     <div class="sec"><h2>${list.length} ${list.length === 1 ? 'Meldung' : 'Meldungen'}</h2><span>${items.length} Lücken</span></div>
-    <div id="list">${list.slice(0, a.limit).map(cardHtml).join('') || '<p class="empty">Nichts gefunden.</p>'}</div>
+    <div id="list" class="list">${list.slice(0, a.limit).map(cardHtml).join('') || '<p class="empty">Nichts gefunden.</p>'}</div>
     ${list.length > a.limit ? '<button class="btn ghost wide" data-act="allMore">Mehr laden</button>' : ''}`;
 }
 
@@ -265,7 +267,7 @@ function viewApps() {
   return `<p class="hint">Schalte ein, was du nutzt oder betreust. Die Auswahl bleibt nur auf diesem Gerät gespeichert.</p>
     <input class="search" id="aq" type="search" placeholder="Produkt suchen" value="${esc(state.appsQ)}" aria-label="Produkte durchsuchen">
     <div class="chips">${chip('alle', 'Alle')}${chip('privat', 'Privat')}${chip('beruf', 'Beruflich')}</div>
-    ${groups || '<p class="empty">Kein Produkt gefunden – füge es unten als eigenen Begriff hinzu.</p>'}
+    <div class="cols">${groups}</div>${groups ? '' : '<p class="empty">Kein Produkt gefunden – füge es unten als eigenen Begriff hinzu.</p>'}
     <section class="grp"><h3>Eigene Begriffe</h3>
       <p class="hint" style="padding:0 14px;margin-bottom:10px">Dein Produkt fehlt? Füge den Namen hinzu, wir durchsuchen alle Meldungen danach.</p>
       <form class="kw" id="kwForm"><input class="search" id="kwIn" placeholder="z. B. Bitwarden" maxlength="40" aria-label="Eigener Begriff"><button class="btn">Hinzufügen</button></form>
@@ -275,6 +277,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '0.8', d: '2026-12-09', n: ['Tablet und Desktop: Karten in mehreren Spalten, Navigation oben, Details als Seitenleiste neben der Liste', 'Ohne Wischen: ✓ und 📌 direkt auf jeder Karte, Tastenkürzel E, P, J/K, Esc und /'] },
   { v: '0.7.1', d: '2026-12-09', n: ['Filter unter „Alle“ zu einer Zeile zusammengefasst (Stufe, Zeitraum, Status)'] },
   { v: '0.7', d: '2026-12-09', n: ['Neue Quellen: GitHub Advisory Database (Open-Source-Pakete), Red Hat, Microsoft, Siemens, Cisco, CERT-EU, CERT.at – jeweils 12 Monate', 'Microsoft-bestätigte Angriffe werden als „Sofort handeln“ eingestuft', 'Einrichtung in drei Schritten beim ersten Start, mit Erkennung deines Geräts', '„Neu seit deinem letzten Besuch“ oben in „Für mich“ und als Zahl am Tab', 'Kurze Vorführung der Wischgeste beim ersten Start', 'Optionale Versionsangabe je Produkt: Meldungen, die deine Version nicht betreffen, werden aussortiert', 'Betroffene Versionen in den technischen Details', 'Neue Produktgruppe „Software-Entwicklung“ (npm, PyPI, Maven, Go, NuGet u. a.)'] },
   { v: '0.6', d: '2026-12-09', n: ['Rückschau über 12 Monate für alle Quellen; ältere Meldungen werden automatisch entfernt', 'Filter „Offen / Angeheftet / Erledigt“ unter „Alle“ – versehentlich erledigte Meldungen wiederfinden', 'Markierungen und Produktauswahl zurücksetzen (Info → Deine Daten)', 'Erneuter Tipp auf einen Tab oder auf das Logo springt nach oben bzw. zu „Für mich“', 'Markierungen gelten jetzt je Lücke – auch innerhalb von Sammelmeldungen', 'Versionshinweise'] },
@@ -325,6 +328,7 @@ function viewInfo() {
         <dt>Meldungen</dt><dd>${m.counts.total} (${m.counts.exploited} aktiv angegriffen, ${m.counts.critical} kritisch, ${m.counts.high} schwer)</dd>
         <dt>Angriffsrisiko</dt><dd>${m.epssDay ? `für ${m.counts.epss ?? 0} Meldungen, Stand ${new Date(m.epssDay + 'T12:00:00').toLocaleDateString('de-DE')}` : 'wird beim nächsten Abgleich ergänzt'}</dd>
         <dt>BSI-Verweise</dt><dd>${m.counts.wid ?? 0} Meldungen</dd></dl></section>
+    ${TOUCH ? '' : `<section class="box"><h2>Tastenkürzel</h2><dl><dt>E</dt><dd>Meldung als erledigt markieren / wieder öffnen</dd><dt>P</dt><dd>Meldung anheften / lösen</dd><dt>J / K</dt><dd>Nächste / vorige Karte</dd><dt>Enter</dt><dd>Karte öffnen</dd><dt>Esc</dt><dd>Detail schließen</dd><dt>/</dt><dd>Suche</dd></dl></section>`}
     <section class="box"><h2>Deine Daten auf diesem Gerät</h2>
       <p>${state.sel.size} Produkte und ${state.kw.length} eigene Begriffe ausgewählt · ${state.ack.size} Lücken erledigt · ${state.pin.size} angeheftet</p>
       <div class="markrow">
@@ -502,7 +506,7 @@ function groupHtml(key) {
     <section class="box act"><h2>Was soll ich tun?</h2><p>Installiere das aktuelle Update – damit sind in der Regel alle diese Lücken auf einmal geschlossen.</p>${p?.upd ? `<p><b>So geht’s:</b> ${esc(p.upd)}</p>` : ''}</section>
     <div class="sec"><h2>Einzelne Lücken</h2><span>${items.filter(i => i.level === 2).length} kritisch</span></div>
     ${markBtns(key)}
-    ${items.sort((a, b) => a.level - b.level || (b.epss ?? 0) - (a.epss ?? 0) || (b.cvss || 0) - (a.cvss || 0)).map(it => cardHtml({ t: 'one', it })).join('')}</div>`;
+    <div class="list one">${items.sort((a, b) => a.level - b.level || (b.epss ?? 0) - (a.epss ?? 0) || (b.cvss || 0) - (a.cvss || 0)).map(it => cardHtml({ t: 'one', it })).join('')}</div></div>`;
 }
 
 // ---- Erledigt / Merken -------------------------------------------------------
@@ -577,6 +581,14 @@ function render() {
   const n = state.sel.size + state.kw.length, b = $('#selCount');
   b.hidden = !n; b.textContent = n;
 }
+const WIDE = matchMedia('(min-width: 1100px)');
+function lockBody(on) {
+  document.body.style.overflow = on && !WIDE.matches ? 'hidden' : '';
+  document.body.classList.toggle('detail-open', on);
+  const h = decodeURIComponent(location.hash.slice(1)), k = h.startsWith('d=') || h.startsWith('g=') ? h.slice(2) : '';
+  document.querySelectorAll('#view .card.sel').forEach(c => c.classList.remove('sel'));
+  if (on && k) document.querySelectorAll('#view .card[data-key]').forEach(c => { if (c.dataset.key === k) c.classList.add('sel'); });
+}
 function route() {
   if (!state.feed) return; // noch am Laden – load() ruft route() danach auf
   const h = decodeURIComponent(location.hash.slice(1));
@@ -586,7 +598,7 @@ function route() {
     const it = state.byId.get(h.slice(2));
     if (it && !it._full) { // Details nachladen
       if (sheet.hidden) sheetReturn = scrollY;
-      $('#sheetIn').innerHTML = '<button class="back" data-act="back">‹ Zurück</button><p class="empty">Lädt …</p>'; sheet.hidden = false; document.body.style.overflow = 'hidden';
+      $('#sheetIn').innerHTML = '<button class="back" data-act="back">‹ Zurück</button><p class="empty">Lädt …</p>'; sheet.hidden = false; lockBody(true);
       loadDetail(it).then(() => { if (location.hash.slice(1) === 'd=' + encodeURIComponent(it.id) || decodeURIComponent(location.hash.slice(1)) === 'd=' + it.id) route(); });
       return;
     }
@@ -595,14 +607,14 @@ function route() {
   else if (h.startsWith('g=')) html = groupHtml(h.slice(2));
   if (html) {
     if (sheet.hidden) sheetReturn = scrollY;
-    $('#sheetIn').innerHTML = html; sheet.hidden = false; sheet.scrollTop = 0; document.body.style.overflow = 'hidden';
+    $('#sheetIn').innerHTML = html; sheet.hidden = false; sheet.scrollTop = 0; lockBody(true);
     return;
   }
   const wasOpen = !sheet.hidden;
-  sheet.hidden = true; document.body.style.overflow = '';
+  sheet.hidden = true; lockBody(false);
   const t = VIEWS[h] ? h : (h.startsWith('d=') || h.startsWith('g=')) ? tab : 'home';
   if (t !== tab || !wasOpen) { tab = t; render(); if (!wasOpen) scrollTo(0, 0); }
-  if (wasOpen) scrollTo(0, sheetReturn);
+  if (wasOpen && !WIDE.matches) scrollTo(0, sheetReturn);
 }
 function wizFinish() {
   for (const id of state.wiz.pick) if (state.prod.has(id)) state.sel.add(id);
@@ -630,7 +642,7 @@ document.addEventListener('click', e => {
   if (act === 'wizNext') { if (state.wiz.step < WIZ.length - 1) state.wiz.step++; else return wizFinish(); }
   if (act === 'wizSkip') { store.set('wizDone', true); location.hash = '#apps'; return; }
   if (act === 'undo') { undo?.(); undo = null; $('#toast').hidden = true; }
-  if (act === 'mark') { mark(b.dataset.kind, b.dataset.key); render(); route(); return; }
+  if (act === 'mark') { e.preventDefault(); e.stopPropagation(); mark(b.dataset.kind, b.dataset.key); const y = scrollY; render(); route(); scrollTo(0, y); return; }
   if (act === 'reset') {
     const what = b.dataset.what;
     if (state.confirm !== what) { state.confirm = what; render(); return; }
@@ -685,6 +697,34 @@ document.addEventListener('click', e => {
   if (t === tab && !sheetOpen) { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); }
   else if (t === tab && sheetOpen) { e.preventDefault(); location.hash = '#' + t; }
   else if (a.classList.contains('brand')) { e.preventDefault(); location.hash = '#home'; }
+});
+// Tastatur: E = erledigt, P = anheften (geöffnete oder fokussierte Meldung), J/K = nächste/vorige Karte,
+// Esc = Detail schließen, / = Suche
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.target;
+  if (t.matches?.('[role=button][data-act]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); return; }
+  if (t.closest?.('input, select, textarea')) { if (e.key === 'Escape') t.blur(); return; }
+  const sheetOpen = !$('#sheet').hidden;
+  const h = decodeURIComponent(location.hash.slice(1));
+  const cardKey = t.closest?.('.card[data-key]')?.dataset.key ?? (sheetOpen && (h.startsWith('d=') || h.startsWith('g=')) ? h.slice(2) : null);
+  const k = e.key.toLowerCase();
+  if (k === 'escape' && sheetOpen) { location.hash = '#' + tab; return; }
+  if ((k === 'e' || k === 'p') && cardKey) {
+    e.preventDefault();
+    const focused = t.closest?.('.card[data-key]') ? cardKey : null;
+    mark(k === 'e' ? 'ack' : 'pin', cardKey); const y = scrollY; render(); route(); scrollTo(0, y);
+    if (focused) [...document.querySelectorAll('#view .card[data-key]')].find(c => c.dataset.key === focused)?.focus();
+    return;
+  }
+  if (k === 'j' || k === 'k') {
+    const cards = [...document.querySelectorAll('#view .card[data-key]')];
+    if (!cards.length) return;
+    const i = cards.indexOf(t.closest?.('.card'));
+    const n = cards[Math.max(0, Math.min(cards.length - 1, i < 0 ? 0 : i + (k === 'j' ? 1 : -1)))];
+    n.focus(); n.scrollIntoView({ block: 'nearest' }); e.preventDefault(); return;
+  }
+  if (k === '/') { e.preventDefault(); if (tab !== 'all') location.hash = '#all'; setTimeout(() => $('#q')?.focus(), 50); }
 });
 addEventListener('hashchange', route);
 

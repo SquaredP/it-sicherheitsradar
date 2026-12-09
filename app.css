@@ -149,3 +149,61 @@ main{overflow-x:hidden}
 .fsel.on{border-color:var(--accent)}.fsel.on select{color:var(--accent)}
 .fsel:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 .linkbtn{background:none;border:0;color:var(--accent);font:inherit;font-size:14px;padding:4px 2px;cursor:pointer}
+
+/* ---- Aktionen auf Karten (Maus/Trackpad; auf Touch per Wischen) ---- */
+.cact{display:none;position:absolute;top:8px;right:8px;gap:6px;z-index:2}
+.ca{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;border:1px solid var(--line);background:var(--card);color:var(--muted);cursor:pointer;opacity:.6;transition:opacity .15s,background .15s}
+.ca:hover,.ca:focus-visible{opacity:1;outline:none;border-color:var(--accent)}
+.ca.on{opacity:1;border-color:var(--accent);background:var(--l3bg)}
+.ca.ok.on{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:800}
+.ca:not(.on){filter:grayscale(.6)}
+.card:hover .ca,.card:focus-within .ca{opacity:1}
+@media (hover:hover) and (pointer:fine){
+  .cact{display:flex}
+  .card{padding-right:92px}
+  .card.done::before,.card.pinned::before,.card.done.pinned h3::after{content:none}
+  .card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+}
+.card.sel{outline:2px solid var(--accent);outline-offset:-1px}
+.list{display:block}
+
+/* ---- Tablet: mehr Breite, Karten in Spalten ---- */
+@media (min-width:720px){
+  main{max-width:1180px;padding:20px 24px 32px}
+  .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;align-items:start}
+  .list .card{margin-bottom:0;height:100%}
+  .list.one{grid-template-columns:1fr}
+  .cols{columns:2 340px;column-gap:14px}
+  .cols .grp{break-inside:avoid;display:inline-block;width:100%}
+  .hero{padding:22px 24px}
+  .hero h1{font-size:22px}
+  .filters{max-width:720px}
+  #view>.search{max-width:720px}
+  .btn.wide{max-width:420px;display:flex;margin-left:auto;margin-right:auto}
+  .sheet-in{max-width:760px;padding-left:24px;padding-right:24px}
+  #toast{left:auto;right:24px;max-width:420px}
+}
+
+/* ---- Desktop: Navigation oben, Detail als Seitenleiste ---- */
+@media (min-width:1000px){
+  body{padding-bottom:0}
+  .top{min-height:60px;justify-content:flex-start;gap:18px;padding-left:24px;padding-right:24px}
+  .stand{order:3;margin-left:auto}
+  .tabs{position:fixed;top:0;left:250px;right:auto;bottom:auto;height:60px;width:max-content;background:none;border:0;z-index:6;gap:2px;padding:0}
+  .tabs a{flex:none;flex-direction:row;height:60px;padding:0 14px;gap:8px;font-size:14.5px;color:#c4cddc}
+  .tabs a:hover{color:#fff}
+  .tabs a.on{color:#fff;box-shadow:inset 0 -3px 0 #5fd0a5}
+  .tabs svg{width:20px;height:20px}
+  .tabs b{position:static;margin-left:2px}
+  .sheet{bottom:0}
+  #toast{bottom:20px}
+}
+@media (min-width:1100px){
+  .sheet{top:60px;left:auto;right:0;width:min(520px,40vw);background:var(--bg);border-left:1px solid var(--line);box-shadow:-8px 0 24px #0002;z-index:5}
+  .sheet-in{padding:8px 22px 32px}
+  body.detail-open main{margin-right:min(520px,40vw);max-width:none}
+  body.detail-open .list{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+}
+@media (min-width:1500px){ main{max-width:1440px} }
+@media (hover:hover) and (pointer:fine){ .card{padding-right:86px} }
+@media (min-width:1100px){ #toast{left:24px;right:auto} }
