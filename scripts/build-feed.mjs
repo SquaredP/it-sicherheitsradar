@@ -9,7 +9,6 @@ const KEV_URL = 'https://raw.githubusercontent.com/cisagov/kev-data/main/known_e
 const DELTA_URL = 'https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/deltaLog.json';
 const DAY = 86400000;
 const KEV_DAYS = 365;      // KEV-Einträge der letzten 12 Monate
-const CVE_DAYS = 30;       // kritische CVEs der letzten 30 Tage
 const FIRST_RUN_DAYS = 3;  // Rückblick beim allerersten Lauf
 const now = new Date();
 
@@ -68,10 +67,9 @@ for (const v of kev.vulnerabilities) {
 }
 
 // ---- 2) Neue kritische CVEs --------------------------------------------------
-const cveFrom = new Date(now - CVE_DAYS * DAY).toISOString();
-// Unzugeordnete CVEs 30 Tage, Lücken in Katalogprodukten 12 Monate behalten
+// Aufbewahrung: alle Quellen 365 Tage, Älteres fällt weg
 const keepFrom = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
-for (const i of old.items) if (i.src === 'cve' && !items.has(i.id) && (i.date >= cveFrom.slice(0, 10) || (i.products?.length && i.date >= keepFrom))) items.set(i.id, i);
+for (const i of old.items) if (i.src === 'cve' && !items.has(i.id) && i.date >= keepFrom) items.set(i.id, i);
 
 let since = old.meta.cveSince ?? new Date(now - FIRST_RUN_DAYS * DAY).toISOString();
 let newest = since, scanned = 0, failed = 0;
@@ -126,6 +124,43 @@ for (const p of catalog.products.filter(p => p.allSev && p.nvdKeyword && !backfi
   } catch (e) { console.warn(`Rückblick ${p.name} fehlgeschlagen:`, e.message); }
 }
 
+// ---- Nachlauf 12 Monate für alle Quellen (fortsetzbar über mehrere Läufe) ----------
+// NVD liefert nur CVE-Nummern mit Schweregrad kritisch/hoch; Inhalte kommen aus der CVE-Liste.
+{
+  const bf = await readJson('data/backfill.json', null);
+  const st = bf?.version === 1 ? bf : { version: 1, todo: [], queue: [], done: false };
+  if (!st.done && !st.todo.length && !st.queue.length) {
+    for (let k = 0; k < 4; k++) for (const sev of ['cvssV3Severity=CRITICAL', 'cvssV4Severity=CRITICAL', 'cvssV3Severity=HIGH', 'cvssV4Severity=HIGH'])
+      st.todo.push({ sev, end: new Date(now - k * 92 * DAY).toISOString(), start: new Date(now - (k + 1) * 92 * DAY).toISOString(), idx: 0 });
+  }
+  const t0 = Date.now();
+  // Phase 1: CVE-Nummern bei der NVD sammeln (Ratenlimit: ~5 Anfragen / 30 s)
+  while (st.todo.length && Date.now() - t0 < 4 * 60000) {
+    const w = st.todo[0];
+    try {
+      const r = await getJson(`https://services.nvd.nist.gov/rest/json/cves/2.0?${w.sev}&pubStartDate=${w.start}&pubEndDate=${w.end}&resultsPerPage=2000&startIndex=${w.idx}`, 3);
+      for (const v of r.vulnerabilities ?? []) { const id = v.cve?.id; if (/^CVE-\d{4}-\d+$/.test(id ?? '')) st.queue.push(id); }
+      w.idx += r.resultsPerPage || 2000;
+      if (w.idx >= (r.totalResults ?? 0)) st.todo.shift();
+    } catch (e) { console.warn('NVD-Nachlauf:', e.message); break; }
+    await new Promise(r => setTimeout(r, 6500));
+  }
+  st.queue = [...new Set(st.queue)].filter(id => !items.has(id));
+  // Phase 2: Datensätze aus der CVE-Liste holen (max. 3000 je Lauf)
+  const batch = st.queue.splice(0, 3000);
+  let added = 0;
+  const worker = async () => {
+    for (let id; (id = batch.pop());) {
+      const [, y, n] = id.split('-');
+      try { const it = fromCve(await getJson(`https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/${y}/${Math.floor(+n / 1000)}xxx/${id}.json`, 2)); if (it && it.date >= new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10)) { put(it); added++; } } catch { /* nächster Lauf? nein: ignorieren */ }
+    }
+  };
+  await Promise.all(Array.from({ length: 16 }, worker));
+  if (!st.todo.length && !st.queue.length) st.done = true;
+  await writeFile(new URL('data/backfill.json', ROOT), JSON.stringify(st));
+  console.log(`Nachlauf 12 Monate: ${added} übernommen, noch ${st.queue.length} zu prüfen, ${st.todo.length} NVD-Abfragen offen${st.done ? ' – abgeschlossen' : ''}`);
+}
+
 function fromCve(rec) {
   if (rec?.cveMetadata?.state !== 'PUBLISHED') return null;
   const cna = rec.containers?.cna ?? {}, adp = rec.containers?.adp ?? [];
@@ -147,7 +182,7 @@ function fromCve(rec) {
   return {
     id: rec.cveMetadata.cveId, src: 'cve', level: cvss >= 9 ? 2 : 3, cvss: cvss || null,
     date: (rec.cveMetadata.datePublished ?? now.toISOString()).slice(0, 10),
-    vendor, product, title: clean(cna.title, 240), desc: desc.slice(0, 500),
+    vendor, product, title: clean(cna.title, 200), desc: desc.slice(0, 450),
     exploited: false, ransomware: false, due: null, cwes,
     links: (cna.references ?? []).map(r => r.url).filter(u => /^https:\/\//.test(u)).slice(0, 4),
     aff: affAll, products,
