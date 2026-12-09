@@ -23,6 +23,7 @@ const state = {
   all: { level: 0, days: 30, q: '', limit: 40, st: 0, kind: 0 },
   homeDays: 30, appsCtx: 'alle', appsQ: '',
   acc: new Set(store.get('acc', [])), breaches: null, accQ: '', pw: null,
+  expert: store.get('expert', false), homeAll: false,
   ver: store.get('ver', {}), prodRx: new Map(), showNo: false, wiz: null,
   ack: new Set([...store.get('ack', []).filter(k => !k.includes('|')), ...store.get('bSeen', []).map(n => 'b:' + n)]), pin: new Set(store.get('pin', []).filter(k => !k.includes('|'))), showAck: false, confirm: null,
 };
@@ -136,8 +137,62 @@ function tagsHtml(it) {
   return mine.length ? `<div class="tags">${mine.join('')}</div>` : '';
 }
 const TOUCH = matchMedia('(pointer: coarse)').matches;
+// Hinweise nur bei den ersten Besuchen (zählt pro Sitzung einmal), danach verschwinden sie
+const HINT_SEEN = {};
+function hint(id, text) {
+  const n = store.get('hint_' + id, 0);
+  if (n >= 3 || state.ack.size + state.pin.size > 0 && id === 'swipe') return '';
+  if (!HINT_SEEN[id]) { HINT_SEEN[id] = true; store.set('hint_' + id, n + 1); }
+  return `<p class="swipehint">${text} <button class="linkbtn" data-act="hintX" data-h="${id}" aria-label="Hinweis ausblenden">✕</button></p>`;
+}
 const cact = (key, ids) => `<span class="cact"><span role="button" tabindex="0" class="ca${allIn(state.pin, ids) ? ' on' : ''}" data-act="mark" data-kind="pin" data-key="${esc(key)}" title="${allIn(state.pin, ids) ? 'Lösen' : 'Anheften'} (P)" aria-label="${allIn(state.pin, ids) ? 'Lösen' : 'Anheften'}">📌</span><span role="button" tabindex="0" class="ca ok${allIn(state.ack, ids) ? ' on' : ''}" data-act="mark" data-kind="ack" data-key="${esc(key)}" title="${allIn(state.ack, ids) ? 'Wieder offen' : 'Erledigt'} (E)" aria-label="${allIn(state.ack, ids) ? 'Wieder offen' : 'Als erledigt markieren'}">✓</span></span>`;
+// ---- Einfache Ansicht: Symbol + Titel + „Was tun?“ ------------------------------------
+const ICO = {
+  laptop: '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.2 3.6 3.2 14.4 0 18M12 3c-3.2 3.6-3.2 14.4 0 18"/>',
+  apps: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  router: '<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h.01M8.5 9.5a5 5 0 0 1 7 0M6 7a8.5 8.5 0 0 1 12 0"/>',
+  server: '<rect x="4" y="4" width="16" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.5"/><path d="M8 7.2h.01M8 16.8h.01"/>',
+  code: '<path d="M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5"/>',
+  spark: '<path d="M12 3.5l2 5.5 5.5 2-5.5 2-2 5.5-2-5.5-5.5-2 5.5-2z"/>',
+  key: '<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3.5M21 12v2.5"/>',
+  shield: '<path d="M12 3 5 5.8v5.4c0 4.2 2.9 7.6 7 8.8 4.1-1.2 7-4.6 7-8.8V5.8z"/>',
+  flame: '<path d="M12 3c.8 3.6 5 5 5 10a5 5 0 0 1-10 0c0-2.6 1.6-3.8 2-6.2 1.2 1 2 2.2 2.4 3.6.8-2.4.2-5-.4-7.4z"/>',
+};
+const svg = (n, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICO[n]}</svg>`;
+function catIcon(pid) {
+  const p = state.prod.get(pid);
+  if (!p) return 'shield';
+  if (['ios', 'android', 'samsung', 'whatsapp', 'signal', 'telegram'].includes(pid)) return 'phone';
+  return { os: 'laptop', browser: 'globe', apps: 'apps', home: 'router', msserver: 'server', net: 'server', platform: 'server', dev: 'code', ai: 'spark' }[p.g] ?? 'shield';
+}
+const shortName = it => (myProducts(it)[0] && state.prod.get(myProducts(it)[0]).name.replace(/ \(.*\)$/, '')) || displayName(it).split(', ')[0].slice(0, 48);
+const doWhat = lv => (lv === 1 ? 'Jetzt aktualisieren' : lv === 2 ? 'Zeitnah aktualisieren' : 'Mit dem nächsten Update erledigt');
+const flags = (items, fresh) => {
+  const hot = items.some(i => i.level > 1 && i.epss >= 0.1), xp = items.some(i => i.xp?.length);
+  return `${fresh ? '<span class="fl new" title="Neu"></span>' : ''}${hot ? `<span class="fl" title="Erhöhtes Angriffsrisiko">${svg('flame')}</span>` : ''}${xp ? `<span class="fl" title="Angriffscode öffentlich">${svg('code')}</span>` : ''}`;
+};
+function simpleCard(e) {
+  let key, ids, href, lv, icon, title, todo, fresh, its = [];
+  if (e.t === 'breach') {
+    const b = e.b; key = 'b:' + b.n; ids = [key]; href = '#b=' + encodeURIComponent(b.n); lv = bLevel(b); icon = 'key';
+    title = `Datenleck bei ${b.t}`; todo = lv === 1 ? 'Passwort ändern' : 'Auf Phishing-Mails achten'; fresh = bNew(b);
+  } else if (e.t === 'grp') {
+    its = e.items; key = e.key; ids = its.map(i => i.id); href = '#g=' + encodeURIComponent(key); lv = e.level;
+    const pid = e.pid; icon = catIcon(pid ?? its[0].products[0]);
+    const name = grpName(e).replace(/ \(.*\)$/, ''); title = `${name}: ${its.length} Lücken`; todo = doWhat(lv, name); fresh = its.some(isNew);
+  } else {
+    const it = e.it; its = [it]; key = it.id; ids = [key]; href = '#d=' + encodeURIComponent(key); lv = it.level;
+    icon = catIcon(myProducts(it)[0] ?? it.products[0]); const name = shortName(it);
+    title = lv === 1 ? `${name}: wird angegriffen` : `${name}: ${lv === 2 ? 'kritische Lücke' : 'Sicherheitslücke'}`;
+    todo = doWhat(lv, name); fresh = isNew(it);
+  }
+  return `<a class="card s l-${lv}${allIn(state.pin, ids) ? ' pinned' : ''}${allIn(state.ack, ids) ? ' done' : ''}" data-key="${esc(key)}" href="${href}">${cact(key, ids)}
+    <span class="ic">${svg(icon)}</span><span class="tx"><span class="t1">${esc(title)}${flags(its, fresh)}</span><span class="t2">${esc(todo)} · ${e.t === 'breach' ? (daysAgo(e.b.ad) <= 60 ? 'bekannt ' + dateDe(e.b.ad) : 'Leck von ' + e.b.bd.slice(0, 4)) : dateDe(e.date)}</span></span></a>`;
+}
 function cardHtml(e) {
+  if (!state.expert) return simpleCard(e);
   if (e.t === 'breach') return breachCardHtml(e.b);
   if (e.t === 'grp') {
     const crit = e.items.filter(i => i.level === 2).length, hot = e.items.filter(i => i.epss >= 0.1).length, vy = e.items.filter(i => verStatus(i) === 'yes').length;
@@ -204,8 +259,24 @@ function viewHome() {
   const pinned = [...entries(pinnedItems, true, 'p'), ...bPinned];
   const acked = [...entries(ackedItems, true, 'd'), ...bAcked];
   const more = mineAll.length > mine.length && state.homeDays < 365;
+  if (!state.expert) {
+    const todoList = [...fresh, ...list];
+    const urgentN = todoList.filter(e => e.level <= 2).length, n1x = todoList.filter(e => e.level === 1).length;
+    const big = urgentN
+      ? `<section class="hero ${n1x ? 'l1' : 'l2'} amp"><div><h1>${urgentN === 1 ? '1 Sache zu tun' : `${urgentN} Dinge zu tun`}</h1><p>${n1x ? `${n1x === 1 ? 'Eine davon' : `${n1x} davon`} am besten sofort.` : 'Nichts davon ist akut gefährlich.'}</p></div></section>`
+      : `<section class="hero amp"><div><h1>Alles gut</h1><p>Für deine Auswahl gibt es gerade nichts Dringendes.</p></div></section>`;
+    const show = state.homeAll ? todoList : todoList.filter(e => e.level <= 2).slice(0, 3);
+    const rest = todoList.length - show.length;
+    return `${big}${pinned.length ? `<div class="sec"><h2>Angeheftet</h2></div><div class="list">${pinned.map(cardHtml).join('')}</div>` : ''}
+      ${show.length ? `<div class="sec"><h2>Zu tun</h2></div><div class="list">${show.map(cardHtml).join('')}</div>` : ''}
+      ${rest > 0 ? `<button class="btn ghost wide" data-act="homeAll">${rest} weitere anzeigen</button>` : state.homeAll && todoList.length > 3 ? '<button class="btn ghost wide" data-act="homeAll">Weniger anzeigen</button>' : ''}
+      ${hint('swipe', TOUCH ? 'Tipp: Nach links wischen = erledigt, nach rechts = anheften.' : 'Tipp: Mit ✓ erledigen, mit 📌 anheften.')}
+      <p class="foot">${acked.length ? `<button class="linkbtn" data-act="showAck">${state.showAck ? 'Erledigte ausblenden' : `${acked.length} erledigt`}</button>` : ''}${more ? '<button class="linkbtn" data-act="homeMore">Ältere</button>' : ''}<button class="linkbtn" data-act="expert">Mehr Details anzeigen</button></p>
+      ${state.showAck && acked.length ? `<div class="acked list">${acked.map(cardHtml).join('')}</div>` : ''}`;
+  }
   return `${hero}${fresh.length ? `<div class="sec"><h2>Neu seit deinem letzten Besuch</h2><span>${newItems.length}</span></div><div class="list">${fresh.map(cardHtml).join('')}</div><button class="btn ghost wide" data-act="seen">Alle als gesehen markieren</button>` : ''}${pinned.length ? `<div class="sec"><h2>Angeheftet</h2><span>${pinned.length}</span></div><div class="list">${pinned.map(cardHtml).join('')}</div>` : ''}
-    ${state.ack.size + state.pin.size ? "" : `<p class="swipehint">${TOUCH ? 'Tipp: Nach links wischen = erledigt, nach rechts = anheften.' : 'Tipp: Mit ✓ auf einer Karte erledigen, mit 📌 anheften – oder Tasten E und P.'}</p>`}
+    ${hint('swipe', TOUCH ? 'Tipp: Nach links wischen = erledigt, nach rechts = anheften.' : 'Tipp: Mit ✓ auf einer Karte erledigen, mit 📌 anheften – oder Tasten E und P.')}
+    <p class="foot"><button class="linkbtn" data-act="expert">Einfache Ansicht</button></p>
     <div class="sec"><h2>Für dich</h2><span>letzte ${state.homeDays === 365 ? '12 Monate' : state.homeDays + ' Tage'}</span></div>
     ${list.length ? `<div class="list">${list.map(cardHtml).join('')}</div>` : '<p class="empty">Keine Meldungen in diesem Zeitraum.</p>'}
     ${more ? '<button class="btn ghost wide" data-act="homeMore">Ältere Meldungen anzeigen</button>' : ''}
@@ -232,11 +303,14 @@ const WIZ = [
   { t: 'Welche Geräte und Apps nutzt du?', h: 'Wir haben dein aktuelles Gerät schon vorausgewählt.', ids: ['windows', 'macos', 'ios', 'android', 'samsung', 'linux', 'chrome', 'edge', 'firefox', 'safari', 'office', 'whatsapp', 'signal', 'zoom', 'acrobat', '7zip', 'thunderbird'] },
   { t: 'Was steht bei dir zu Hause?', h: 'Router, Speicher und Smart Home sind beliebte Angriffsziele.', ids: ['fritzbox', 'tplink', 'netgear', 'asus', 'dlink', 'synology', 'qnap', 'unifi', 'homeassistant', 'hp', 'plex', 'wordpress', 'nextcloud'] },
   { t: 'Nutzt du die App auch beruflich?', h: 'Dann wähle die Systeme, die du nutzt oder betreust.', ask: true, ids: ['exchange', 'sharepoint', 'windowsserver', 'azure', 'teams', 'vmware', 'cisco', 'fortinet', 'paloalto', 'citrix', 'ivanti', 'sophos', 'sap', 'servicenow', 'atlassian', 'veeam', 'gitlab', 'eco-npm', 'eco-pip'] },
+  { t: 'Wo hast du Konten?', h: 'Wir zeigen dir bekannte Datenlecks dieser Dienste – ganz ohne E-Mail-Adresse.', acc: true, ids: ['adobe.com', 'linkedin.com', 'dropbox.com', 'canva.com', 'facebook.com', 'twitter.com', 'deezer.com', 'yahoo.com', 'myfitnesspal.com', 'duolingo.com'] },
 ];
 function viewWizard() {
   const w = (state.wiz ??= { step: 0, pick: new Set(detectDevice()), job: null });
   const s = WIZ[w.step];
-  const chips = s.ids.filter(id => state.prod.has(id)).map(id => `<button class="chip" data-act="wizPick" data-id="${id}" aria-pressed="${w.pick.has(id)}">${esc(state.prod.get(id).name)}</button>`).join('');
+  const chips = s.acc
+    ? s.ids.map(d => `<button class="chip big" data-act="wizPick" data-id="acc:${d}" aria-pressed="${w.pick.has('acc:' + d)}">${esc(POP_NAME.get(d) ?? d)}</button>`).join('')
+    : s.ids.filter(id => state.prod.has(id)).map(id => `<button class="chip big" data-act="wizPick" data-id="${id}" aria-pressed="${w.pick.has(id)}">${esc(state.prod.get(id).name)}</button>`).join('');
   const body = s.ask && w.job === null
     ? `<div class="markrow"><button class="btn" data-act="wizJob" data-v="1">Ja</button><button class="btn ghost" data-act="wizJob" data-v="0">Nein, nur privat</button></div>`
     : `<div class="wchips">${chips}</div>`;
@@ -244,9 +318,9 @@ function viewWizard() {
     ${body}
     <div class="markrow" style="margin-top:18px">
       ${w.step ? '<button class="btn ghost" data-act="wizBack">Zurück</button>' : '<button class="btn ghost" data-act="wizSkip">Überspringen</button>'}
-      ${s.ask && w.job === null ? '' : `<button class="btn" data-act="wizNext">${w.step === WIZ.length - 1 ? `Fertig (${w.pick.size})` : 'Weiter'}</button>`}
+      ${s.ask && w.job === null ? '' : `<button class="btn" data-act="wizNext">${w.step === WIZ.length - 1 ? 'Fertig' : 'Weiter'}</button>`}
     </div>
-    <p class="hint" style="margin-top:16px">Alles lässt sich später unter „Meine Apps“ ändern – dort gibt es über 130 Produkte und eigene Suchbegriffe.</p>`;
+    ${w.step === 0 ? '<p class="hint" style="margin-top:16px">Alles lässt sich später unter „Meins“ ändern.</p>' : ''}`;
 }
 
 const FDEF = { kind: 0, level: 0, days: 30, st: 0 };
@@ -373,7 +447,7 @@ function viewApps() {
     return rows.length ? `<section class="grp"><h3>${esc(g.name)}</h3>${rows.map(p =>
       `<label class="row"><span>${esc(p.name)}</span><input type="checkbox" data-pid="${p.id}" ${state.sel.has(p.id) ? 'checked' : ''}></label>${state.sel.has(p.id) && !p.g.startsWith('dev') ? `<div class="verrow"><input class="search" data-ver="${p.id}" value="${esc(state.ver[p.id] ?? '')}" placeholder="Version (optional), z. B. ${esc(VER_HINT[p.id] ?? '1.2.3')}" maxlength="30" aria-label="Version von ${esc(p.name)}"></div>` : ''}`).join('')}</section>` : '';
   }).join('');
-  return `<p class="hint">Schalte ein, was du nutzt oder betreust. Die Auswahl bleibt nur auf diesem Gerät gespeichert.</p>
+  return `${hint('apps', 'Schalte ein, was du nutzt oder betreust. Die Auswahl bleibt nur auf diesem Gerät.')}
     <input class="search" id="aq" type="search" placeholder="Produkt suchen" value="${esc(state.appsQ)}" aria-label="Produkte durchsuchen">
     <div class="chips">${chip('alle', 'Alle')}${chip('privat', 'Privat')}${chip('beruf', 'Beruflich')}</div>
     <div class="cols">${groups}</div>${groups ? '' : '<p class="empty">Kein Produkt gefunden – füge es unten als eigenen Begriff hinzu.</p>'}
@@ -386,6 +460,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '1.0', d: '2026-12-09', n: ['Einfache Ansicht als Standard: pro Meldung nur Symbol, Titel und „Was tun?“; alle Kennzahlen in der Detailansicht oder in der Experten-Ansicht', 'Startseite als Ampel: „Alles gut“ oder „x Dinge zu tun“, die wichtigsten drei zuerst', '„Meine Apps“ und „Meine Konten“ zusammengeführt zu „Meins“', 'Einrichtung mit viertem Schritt „Wo hast du Konten?“', 'Hinweise erscheinen nur bei den ersten Besuchen'] },
   { v: '0.10', d: '2026-12-09', n: ['„Für mich“ zeigt Schwachstellen und Datenlecks deiner Konten in einer Liste – nach Dringlichkeit sortiert', 'Tab „Alle“ heißt jetzt „Lücken“ und enthält auf Wunsch auch Datenlecks (Filter „Art“)', 'Datenlecks haben eine eigene Detailansicht und lassen sich wie Schwachstellen wischen, anheften und erledigen', 'Tab „Konten“ heißt jetzt „Meine Konten“'] },
   { v: '0.9.2', d: '2026-12-09', n: ['Konten: nur die 5 wichtigsten Dienste vorgeschlagen, weitere auf Wunsch', 'Mehr Abstand bei „Anheften / Erledigt“ in Sammelmeldungen'] },
   { v: '0.9.1', d: '2026-12-09', n: ['Anonyme Nutzungsstatistik mit Cloudflare Web Analytics (ohne Cookies, abschaltbar unter Info → Datenschutz; „Do Not Track“ wird beachtet)', 'Neues App-Symbol im Stil der anderen Radare'] },
@@ -448,6 +523,8 @@ function viewInfo() {
         <dt>Angriffsrisiko</dt><dd>${m.epssDay ? `für ${m.counts.epss ?? 0} Meldungen, Stand ${new Date(m.epssDay + 'T12:00:00').toLocaleDateString('de-DE')}` : 'wird beim nächsten Abgleich ergänzt'}</dd>
         <dt>BSI-Verweise</dt><dd>${m.counts.wid ?? 0} Meldungen</dd></dl></section>
     ${TOUCH ? '' : `<section class="box"><h2>Tastenkürzel</h2><dl><dt>E</dt><dd>Meldung als erledigt markieren / wieder öffnen</dd><dt>P</dt><dd>Meldung anheften / lösen</dd><dt>J / K</dt><dd>Nächste / vorige Karte</dd><dt>Enter</dt><dd>Karte öffnen</dd><dt>Esc</dt><dd>Detail schließen</dd><dt>/</dt><dd>Suche</dd></dl></section>`}
+    <section class="box"><h2>Ansicht</h2><p>${state.expert ? 'Experten-Ansicht: alle Kennzahlen (Stufe, Angriffsrisiko, Angriffscode, Version) direkt auf den Karten.' : 'Einfache Ansicht: pro Meldung nur Symbol, Titel und was zu tun ist. Details stehen in der Meldung.'}</p>
+      <div class="markrow"><button class="btn ghost" data-act="expert">${state.expert ? 'Zur einfachen Ansicht' : 'Zur Experten-Ansicht'}</button></div></section>
     <section class="box"><h2>Deine Daten auf diesem Gerät</h2>
       <p>${state.sel.size} Produkte und ${state.kw.length} eigene Begriffe ausgewählt · ${state.ack.size} Lücken erledigt · ${state.pin.size} angeheftet</p>
       <div class="markrow">
@@ -695,14 +772,16 @@ function swipeDemo() {
 }
 
 // ---- Routing & Ereignisse -------------------------------------------------------
-const VIEWS = { home: viewHome, all: viewAll, apps: viewApps, acc: viewAcc, info: viewInfo };
+const tabKey = t => (t === 'apps' || t === 'acc' ? 'mine' : t);
+const segBar = () => `<nav class="seg" aria-label="Meins"><a href="#apps" class="${tab === 'apps' ? 'on' : ''}">Geräte &amp; Apps${state.sel.size + state.kw.length ? ` <b>${state.sel.size + state.kw.length}</b>` : ''}</a><a href="#acc" class="${tab === 'acc' ? 'on' : ''}">Konten${state.acc.size ? ` <b>${state.acc.size}</b>` : ''}</a></nav>`;
+const VIEWS = { home: viewHome, all: viewAll, apps: () => segBar() + viewApps(), acc: () => segBar() + viewAcc(), info: viewInfo };
 let tab = 'home', sheetReturn = 0;
 function render() {
   $('#view').innerHTML = VIEWS[tab]();
   updBadge();
   if (tab === 'home') swipeDemo();
-  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
-  const n = state.sel.size + state.kw.length, b = $('#selCount');
+  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tabKey(tab)));
+  const n = state.sel.size + state.kw.length + state.acc.size, b = $('#selCount');
   b.hidden = !n; b.textContent = n;
 }
 const WIDE = matchMedia('(min-width: 1100px)');
@@ -742,8 +821,8 @@ function route() {
   if (wasOpen && !WIDE.matches) scrollTo(0, sheetReturn);
 }
 function wizFinish() {
-  for (const id of state.wiz.pick) if (state.prod.has(id)) state.sel.add(id);
-  saveSel(); store.set('wizDone', true); state.wiz = null; render(); scrollTo(0, 0);
+  for (const id of state.wiz.pick) { if (id.startsWith('acc:')) state.acc.add(id.slice(4)); else if (state.prod.has(id)) state.sel.add(id); }
+  saveSel(); store.set('acc', [...state.acc]); store.set('wizDone', true); state.wiz = null; render(); scrollTo(0, 0);
 }
 function updBadge() {
   const t = document.querySelector('.tabs a[data-tab=home]'); if (!t || !state.feed) return;
@@ -760,6 +839,9 @@ document.addEventListener('click', e => {
   if (act === 'share') { const it = state.byId.get(decodeURIComponent(location.hash.slice(3))); navigator.share({ title: titleDe(it), text: teaser(it), url: location.href }).catch(() => {}); return; }
   if (act === 'showAck') state.showAck = !state.showAck;
   if (act === 'showNo') state.showNo = !state.showNo;
+  if (act === 'homeAll') state.homeAll = !state.homeAll;
+  if (act === 'expert') { state.expert = !state.expert; store.set('expert', state.expert); }
+  if (act === 'hintX') { store.set('hint_' + b.dataset.h, 99); }
   if (act === 'stats') { store.set('noStats', statsOn()); if (statsOn()) loadStats(); else showToast('<span>Statistik abgeschaltet – wirkt ab dem nächsten Öffnen</span>', 4000); }
   if (act === 'accAdd') { state.acc.add(b.dataset.k); store.set('acc', [...state.acc]); state.accQ = ''; }
   if (act === 'accMore') state.accMore = !state.accMore;
@@ -768,8 +850,8 @@ document.addEventListener('click', e => {
   if (act === 'toHome') { $('#toast').hidden = true; location.hash = '#home'; scrollTo(0, 0); return; }
   if (act === 'seen') { state.lastVisit = new Date().toISOString(); store.set('lastVisit', state.lastVisit); updBadge(); }
   if (act === 'wizPick') { const w = state.wiz; w.pick.has(b.dataset.id) ? w.pick.delete(b.dataset.id) : w.pick.add(b.dataset.id); }
-  if (act === 'wizJob') { state.wiz.job = b.dataset.v === '1'; if (!state.wiz.job) return wizFinish(); }
-  if (act === 'wizBack') { state.wiz.step--; state.wiz.job = null; }
+  if (act === 'wizJob') { state.wiz.job = b.dataset.v === '1'; if (!state.wiz.job) state.wiz.step++; }
+  if (act === 'wizBack') { state.wiz.step--; if (WIZ[state.wiz.step].ask) state.wiz.job = null; }
   if (act === 'wizNext') { if (state.wiz.step < WIZ.length - 1) state.wiz.step++; else return wizFinish(); }
   if (act === 'wizSkip') { store.set('wizDone', true); location.hash = '#apps'; return; }
   if (act === 'undo') { undo?.(); undo = null; $('#toast').hidden = true; }
@@ -797,7 +879,7 @@ document.addEventListener('change', e => {
   e.target.checked ? state.sel.add(pid) : (state.sel.delete(pid), delete state.ver[pid], store.set('ver', state.ver));
   saveSel();
   const y = scrollY; render(); scrollTo(0, y);
-  const n = state.sel.size + state.kw.length, b = $('#selCount'); b.hidden = !n; b.textContent = n;
+  const n = state.sel.size + state.kw.length + state.acc.size, b = $('#selCount'); b.hidden = !n; b.textContent = n;
 });
 let deb;
 let verT;
@@ -827,8 +909,8 @@ document.addEventListener('click', e => {
   if (!a) return;
   const t = a.dataset.tab || 'home';
   const sheetOpen = !$('#sheet').hidden;
-  if (t === tab && !sheetOpen) { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); }
-  else if (t === tab && sheetOpen) { e.preventDefault(); location.hash = '#' + t; }
+  if (t === tabKey(tab) && !sheetOpen) { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); }
+  else if (t === tabKey(tab) && sheetOpen) { e.preventDefault(); location.hash = '#' + tab; }
   else if (a.classList.contains('brand')) { e.preventDefault(); location.hash = '#home'; }
 });
 // Tastatur: E = erledigt, P = anheften (geöffnete oder fokussierte Meldung), J/K = nächste/vorige Karte,
