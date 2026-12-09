@@ -141,3 +141,11 @@ main{overflow-x:hidden}
 .wiz .step{font-size:12.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:4px}
 .card.demo{transition:transform .45s ease-in-out}
 .tabs a[data-tab=home] b{background:var(--l1)}
+.filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:6px}
+.fsel{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:52px;padding:6px 26px 6px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer;min-width:0}
+.fsel span{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+.fsel select{appearance:none;-webkit-appearance:none;border:0;background:transparent;color:var(--ink);font:inherit;font-size:16px;font-weight:600;padding:0;width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;cursor:pointer}
+.fsel::after{content:"▾";position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+.fsel.on{border-color:var(--accent)}.fsel.on select{color:var(--accent)}
+.fsel:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.linkbtn{background:none;border:0;color:var(--accent);font:inherit;font-size:14px;padding:4px 2px;cursor:pointer}

@@ -231,6 +231,11 @@ function viewWizard() {
     <p class="hint" style="margin-top:16px">Alles lässt sich später unter „Meine Apps“ ändern – dort gibt es über 130 Produkte und eigene Suchbegriffe.</p>`;
 }
 
+const FDEF = { level: 0, days: 30, st: 0 };
+function fsel(k, label, opts) {
+  const v = state.all[k];
+  return `<label class="fsel${v !== FDEF[k] ? ' on' : ''}"><span>${label}</span><select data-f="${k}" aria-label="${label}">${opts.map(([val, t]) => `<option value="${val}"${val === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
+}
 function viewAll() {
   const a = state.all, q = a.q.trim().toLowerCase();
   const from = a.days ? new Date(Date.now() - a.days * DAY).toISOString().slice(0, 10) : '';
@@ -239,10 +244,9 @@ function viewAll() {
     (!q || `${i.id} ${i.vendor} ${i.product} ${i.title}`.toLowerCase().includes(q)));
   const list = entries(items, false, 'a' + a.st);
   const chip = (k, v, label) => `<button class="chip" data-act="all" data-k="${k}" data-v="${v}" aria-pressed="${a[k] === v}">${label}</button>`;
-  return `<input class="search" id="q" type="search" placeholder="Produkt, Hersteller oder CVE-Nummer suchen" value="${esc(a.q)}" aria-label="Meldungen durchsuchen">
-    <div class="chips">${chip('level', 0, 'Alle Stufen')}${chip('level', 1, 'Sofort handeln')}${chip('level', 2, 'Zeitnah aktualisieren')}${chip('level', 3, 'Im Blick behalten')}</div>
-    <div class="chips">${chip('days', 7, '7 Tage')}${chip('days', 30, '30 Tage')}${chip('days', 90, '90 Tage')}${chip('days', 0, '12 Monate')}</div>
-    <div class="chips">${chip('st', 0, 'Alle')}${chip('st', 1, 'Offen')}${chip('st', 2, `📌 Angeheftet (${state.pin.size})`)}${chip('st', 3, `✓ Erledigt (${state.ack.size})`)}</div>
+  return `<input class="search" id="q" type="search" placeholder="Produkt, Hersteller, CVE suchen" value="${esc(a.q)}" aria-label="Meldungen durchsuchen">
+    <div class="filters">${fsel('level', 'Stufe', [[0, 'Alle'], [1, 'Sofort'], [2, 'Zeitnah'], [3, 'Im Blick']])}${fsel('days', 'Zeitraum', [[7, '7 Tage'], [30, '30 Tage'], [90, '90 Tage'], [0, '12 Monate']])}${fsel('st', 'Status', [[0, 'Alle'], [1, 'Offen'], [2, `Angeheftet (${state.pin.size})`], [3, `Erledigt (${state.ack.size})`]])}</div>
+    ${a.level || a.days !== 30 || a.st ? '<button class="linkbtn" data-act="fReset">Filter zurücksetzen</button>' : ''}
     <div class="sec"><h2>${list.length} ${list.length === 1 ? 'Meldung' : 'Meldungen'}</h2><span>${items.length} Lücken</span></div>
     <div id="list">${list.slice(0, a.limit).map(cardHtml).join('') || '<p class="empty">Nichts gefunden.</p>'}</div>
     ${list.length > a.limit ? '<button class="btn ghost wide" data-act="allMore">Mehr laden</button>' : ''}`;
@@ -271,6 +275,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '0.7.1', d: '2026-12-09', n: ['Filter unter „Alle“ zu einer Zeile zusammengefasst (Stufe, Zeitraum, Status)'] },
   { v: '0.7', d: '2026-12-09', n: ['Neue Quellen: GitHub Advisory Database (Open-Source-Pakete), Red Hat, Microsoft, Siemens, Cisco, CERT-EU, CERT.at – jeweils 12 Monate', 'Microsoft-bestätigte Angriffe werden als „Sofort handeln“ eingestuft', 'Einrichtung in drei Schritten beim ersten Start, mit Erkennung deines Geräts', '„Neu seit deinem letzten Besuch“ oben in „Für mich“ und als Zahl am Tab', 'Kurze Vorführung der Wischgeste beim ersten Start', 'Optionale Versionsangabe je Produkt: Meldungen, die deine Version nicht betreffen, werden aussortiert', 'Betroffene Versionen in den technischen Details', 'Neue Produktgruppe „Software-Entwicklung“ (npm, PyPI, Maven, Go, NuGet u. a.)'] },
   { v: '0.6', d: '2026-12-09', n: ['Rückschau über 12 Monate für alle Quellen; ältere Meldungen werden automatisch entfernt', 'Filter „Offen / Angeheftet / Erledigt“ unter „Alle“ – versehentlich erledigte Meldungen wiederfinden', 'Markierungen und Produktauswahl zurücksetzen (Info → Deine Daten)', 'Erneuter Tipp auf einen Tab oder auf das Logo springt nach oben bzw. zu „Für mich“', 'Markierungen gelten jetzt je Lücke – auch innerhalb von Sammelmeldungen', 'Versionshinweise'] },
   { v: '0.5', d: '2026-12-09', n: ['Wischen nach links = erledigt, nach rechts = anheften, mit „Rückgängig“', 'Grüner Haken und Pinnnadel auf markierten Meldungen', 'Feed-Aktualisierung beschleunigt und stabilisiert'] },
@@ -635,6 +640,7 @@ document.addEventListener('click', e => {
   }
   if (act !== 'reset') state.confirm = null;
   if (act === 'homeMore') state.homeDays = state.homeDays === 30 ? 90 : 365;
+  if (act === 'fReset') { Object.assign(state.all, FDEF, { limit: 40 }); }
   if (act === 'allMore') state.all.limit += 40;
   if (act === 'all') { state.all[b.dataset.k] = +b.dataset.v; state.all.limit = 40; }
   if (act === 'ctx') state.appsCtx = b.dataset.v;
@@ -642,6 +648,8 @@ document.addEventListener('click', e => {
   render();
 });
 document.addEventListener('change', e => {
+  const f = e.target.dataset?.f;
+  if (f) { state.all[f] = +e.target.value; state.all.limit = 40; render(); return; }
   const pid = e.target.dataset?.pid; if (!pid) return;
   e.target.checked ? state.sel.add(pid) : (state.sel.delete(pid), delete state.ver[pid], store.set('ver', state.ver));
   saveSel();
