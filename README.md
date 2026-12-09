@@ -1,53 +1,49 @@
-# IT-Sicherheitsradar (Prototyp)
+# IT-Sicherheitsradar
 
-Mobile Website, die über Sicherheitslücken und aktiv ausgenutzte Schwachstellen informiert –
-zugeschnitten auf die Produkte, die man nutzt oder betreibt, und in verständlicher Sprache.
+Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenlecks – zugeschnitten auf die Geräte, Apps und Dienste, die man selbst nutzt.
+
+**Live:** https://squaredp.github.io/it-sicherheitsradar/ · Prototyp, ohne Gewähr
+
+## Funktionen
+
+- **Für mich** – nur Meldungen zu den eigenen Produkten, mit Ampel und Handlungsempfehlung
+- **Drei Warnstufen**
+  1. *Sofort handeln* – wird nachweislich angegriffen (CISA KEV, von Microsoft bestätigt)
+  2. *Zeitnah aktualisieren* – CVSS ≥ 9, EPSS ≥ 10 % oder öffentlicher Angriffscode
+  3. *Im Blick behalten* – CVSS 7–8,9 (bei wichtigen Unternehmensplattformen auch mittlere Lücken)
+- **Meine Konten** – bekannte Datenlecks bei genutzten Diensten, Passwort-Check (k-Anonymität)
+- Optionale Versionsangabe je Produkt, Erledigt/Anheften (Wischen, Knöpfe, Tastatur), 12 Monate Rückschau
+- Kein Konto, kein Tracking – Auswahl und Markierungen bleiben im Browser
 
 ## Aufbau
 
 | Teil | Aufgabe |
 |---|---|
-| `index.html`, `app.css`, `app.js` | Oberfläche (reines Frontend, keine Abhängigkeiten) |
-| `data/catalog.json` | Produktkatalog mit Zuordnungsregeln (Hersteller/Produkt als Regex) und Update-Hinweisen |
-| Branch `data` | Aufbereitete Meldungen (feed.json, feed-dev.json, d/NN.json) – jeder Lauf ersetzt ihn ohne Verlauf |
-| `scripts/build-feed.mjs` | Holt die Quellen, ordnet Produkte zu, schreibt den Feed (`node scripts/build-feed.mjs`) |
-| `.github/workflows/feed.yml` | Aktualisiert den Feed alle 30 Minuten |
+| `index.html`, `app.js`, `app.css` | Oberfläche, ohne Abhängigkeiten |
+| `data/catalog.json` | Produktkatalog: Zuordnungsregeln und Update-Hinweise |
+| `scripts/build-feed.mjs` | Holt alle Quellen, ordnet zu, schreibt die Daten |
+| `.github/workflows/feed.yml` | Läuft etwa alle 15 Minuten (stößt sich selbst an; `FEED_CHAIN=off` stoppt das) |
+| Branch `data` | Erzeugte Daten, wird bei jedem Lauf ohne Verlauf ersetzt: `feed.json` (Liste), `feed-dev.json` (Open-Source-Pakete), `d/NN.json` (Details), `breaches.json` (Datenlecks) |
 
-Die Auswahl der Nutzer liegt nur im `localStorage` des Browsers.
+## Datenquellen
 
-## Warnstufen
-
-1. **Sofort handeln** – Lücke steht im CISA-KEV-Katalog (wird nachweislich ausgenutzt)
-2. **Zeitnah aktualisieren** – CVSS 9,0–10 oder EPSS ≥ 10 %, keine bestätigten Angriffe
-3. **Im Blick behalten** – CVSS 7,0–8,9 in einem Katalogprodukt
-
-## Datenquellen und Lizenzen
-
-| Quelle | Lizenz | Status |
+| Quelle | Lizenz / Bedingungen | Verwendung |
 |---|---|---|
-| [CISA KEV](https://github.com/cisagov/kev-data) | CC0 1.0; kein CISA-/DHS-Logo, keine Billigung suggerieren | eingebunden |
-| [CVE-Liste](https://github.com/CVEProject/cvelistV5) | CVE Terms of Use (Weitergabe auch kommerziell, MITRE-Copyright-Hinweis nötig) | eingebunden |
-| [FIRST EPSS](https://www.first.org/epss) | frei nutzbar, Quellenangabe erbeten („See EPSS at https://www.first.org/epss“) | eingebunden |
-| NVD API | Public Domain, Pflichthinweis „not endorsed or certified by the NVD“ | nur CVE-Nummern für einmaligen Rückblick |
-| [GitHub Advisory Database](https://github.com/github/advisory-database) | CC BY 4.0 | eingebunden (Open-Source-Pakete) |
-| [Red Hat Security Data](https://access.redhat.com/security/data) | CC BY 4.0 | eingebunden (Einstufung, Errata) |
-| Microsoft Security Update Guide (CVRF-API) | keine Lizenz veröffentlicht – nur Fakten + Link | eingebunden |
-| Siemens ProductCERT (CSAF) | Siemens-Sonderbedingungen, Link zum Original Pflicht | eingebunden (Kennung, Einstufung, Link) |
-| Cisco PSIRT (CSAF) | nur Fakten + Link | eingebunden |
-| CERT-EU | CC BY 4.0 | eingebunden (Titel, Link) |
-| CERT.at | keine Lizenz – nur Link | eingebunden |
-| ServiceNow Support-KB | ServiceNow Terms of Use (proprietär) | nur Verlinkung |
-| ENISA EUVD | Nutzungsbedingungen vor Einbindung klären | offen |
-| BSI / CERT-Bund (CSAF) | BSI-Nutzungsbedingungen: Verlinken frei, Texte nur nach Zustimmung | nur Verweis + Risikostufe |
+| [CISA KEV](https://github.com/cisagov/kev-data) | CC0 1.0 | aktiv ausgenutzte Lücken |
+| [CVE-Liste](https://github.com/CVEProject/cvelistV5) | [CVE Terms of Use](https://www.cve.org/Legal/TermsOfUse) | Lücken, Schweregrad, Versionen |
+| [FIRST EPSS](https://www.first.org/epss) | frei, Quellenangabe | Angriffswahrscheinlichkeit |
+| [GitHub Advisory Database](https://github.com/github/advisory-database) | CC BY 4.0 | Open-Source-Pakete |
+| [Red Hat Security Data](https://access.redhat.com/security/data) | CC BY 4.0 | Einstufung, Errata |
+| [CERT-EU](https://cert.europa.eu/) | CC BY 4.0 | Titel, Link |
+| [Have I Been Pwned](https://haveibeenpwned.com/) | CC BY 4.0 | Datenlecks, Passwort-Check |
+| [Exploit-DB](https://gitlab.com/exploit-database/exploitdb) | GPL v2 | nur Kennung „Angriffscode öffentlich“ |
+| [Microsoft Security Update Guide](https://msrc.microsoft.com/update-guide) | keine Lizenz veröffentlicht | nur Fakten + Link |
+| [Siemens ProductCERT](https://www.siemens.com/cert) | Siemens-Bedingungen, Link Pflicht | Kennung, Einstufung, Link |
+| [BSI / CERT-Bund](https://wid.cert-bund.de/) | Texte nur mit Zustimmung | nur Risikostufe + Link |
+| [CERT.at](https://www.cert.at/) | keine Lizenz veröffentlicht | nur Link |
+| [NVD](https://nvd.nist.gov/) | Public Domain | CVE-Nummern für den Rückblick – *not endorsed or certified by the NVD* |
 
-Vor einer Veröffentlichung im App Store bzw. Play Store alle Bedingungen erneut gegen die Originaltexte prüfen.
-
-## Veröffentlichen
-
-Live: https://squaredp.github.io/it-sicherheitsradar/
-
-Settings → Pages → „Deploy from a branch“ → `main` / root.
-Settings → Actions → General → Workflow permissions → „Read and write“.
+Geplant: Cisco PSIRT (blockiert Abrufe von GitHub; openVuln-API mit Schlüssel nötig).
 
 ## Mitmachen
 
@@ -55,4 +51,4 @@ Fehler, fehlende Produkte oder Wünsche bitte als [Issue](https://github.com/Squ
 
 ## Lizenz
 
-Quelltext unter MIT-Lizenz. Die Daten unterliegen den Bedingungen der jeweiligen Quelle (siehe oben).
+Quelltext: [MIT](LICENSE). Die Daten unterliegen den Bedingungen der jeweiligen Quelle (siehe oben).
