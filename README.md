@@ -6,13 +6,16 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 
 ## Funktionen
 
-- **Für mich** – nur Meldungen zu den eigenen Produkten, mit Ampel und Handlungsempfehlung
+- **Für mich** – nur Meldungen zu den eigenen Produkten und Konten, mit Ampel und Handlungsempfehlung
 - **Drei Warnstufen**
-  1. *Sofort handeln* – wird nachweislich angegriffen (CISA KEV, von Microsoft bestätigt)
-  2. *Zeitnah aktualisieren* – CVSS ≥ 9, EPSS ≥ 10 % oder öffentlicher Angriffscode
-  3. *Im Blick behalten* – CVSS 7–8,9 (bei wichtigen Unternehmensplattformen auch mittlere Lücken)
-- **Meine Konten** – bekannte Datenlecks bei genutzten Diensten, Passwort-Check (k-Anonymität)
-- Optionale Versionsangabe je Produkt, Erledigt/Anheften (Wischen, Knöpfe, Tastatur), 12 Monate Rückschau
+  1. *Sofort handeln* – wird nachweislich angegriffen (CISA KEV, CISA-Bewertung, ENISA EUVD oder vom Hersteller bestätigt: Microsoft, Apple, Google, Palo Alto Networks, Fortinet)
+  2. *Zeitnah aktualisieren* – CVSS ≥ 9 bzw. Herstellereinstufung „kritisch“, EPSS ≥ 10 % oder öffentlicher Angriffscode
+  3. *Im Blick behalten* – CVSS 7–8,9 bzw. „hoch“ (bei wichtigen Unternehmensplattformen auch mittlere Lücken)
+- **Lücken** – alle Meldungen mit Filtern (Art, Stufe inkl. „Angriffscode“, Zeitraum, Status), Sortierung; Hersteller oder Produkt direkt aus einer Meldung zu „Meins“ hinzufügen
+- **Trends** – Balkendiagramm je Tag/Woche/Monat, stufenlos zoombar (1 Tag bis 12 Monate), Patchday-Linien, Kennzahlen, Zeit bis zur Ausnutzung
+- **Meins** – Privat / Beruflich / Konten, je Bereich: deine Auswahl, Top 10, alle von A bis Z; optionale Version je Produkt; eigene Suchbegriffe
+- **Konten** – bekannte Datenlecks bei genutzten Diensten, Passwort-Check (k-Anonymität)
+- Einrichtung in 4 Schritten mit Fortschrittsanzeige (jederzeit überspringbar); Erledigt/Anheften (Wischen, Knöpfe, Tastatur); 12 Monate Rückschau
 - Kein Konto, keine Cookies – Auswahl und Markierungen bleiben im Browser; anonyme Statistik per Cloudflare Web Analytics (abschaltbar)
 
 ## Aufbau
