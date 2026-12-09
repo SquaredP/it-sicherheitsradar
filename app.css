@@ -212,3 +212,8 @@ main{overflow-x:hidden}
 .bcard .todo{margin:8px 0 0;padding-left:20px;font-size:14px}.bcard details{margin-top:8px;font-size:14px}
 .pwres{margin-top:12px;padding:10px 12px;border-radius:12px;font-size:14.5px}.pwres.bad{background:var(--l1bg)}.pwres.good{background:var(--okbg)}
 @media (hover:hover) and (pointer:fine){ .bcard{padding-right:14px} }
+
+.markrow{margin-top:16px;margin-bottom:6px}
+.sheet .markrow+.sec{margin-top:26px}
+.box .markrow{margin-bottom:0}
+.wchips .chip{max-width:100%;overflow:hidden;text-overflow:ellipsis}

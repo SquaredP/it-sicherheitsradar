@@ -244,11 +244,13 @@ function fsel(k, label, opts) {
   return `<label class="fsel${v !== FDEF[k] ? ' on' : ''}"><span>${label}</span><select data-f="${k}" aria-label="${label}">${opts.map(([val, t]) => `<option value="${val}"${val === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
 }
 // ---- Meine Konten: Datenlecks (Have I Been Pwned) + Passwort-Check -------------------
-const POPULAR = ['amazon.com', 'paypal.com', 'ebay.com', 'google.com', 'apple.com', 'microsoft.com', 'facebook.com', 'instagram.com', 'linkedin.com', 'xing.com', 'twitter.com', 'tiktok.com', 'dropbox.com', 'adobe.com', 'canva.com', 'netflix.com', 'spotify.com', 'deezer.com', 'zalando.de', 'otto.de', 'mydealz.de', 'booking.com', 'airbnb.com', 'lieferando.de', 'gmx.net', 'web.de', 't-online.de', 'yahoo.com', 'discord.com', 'twitch.tv', 'duolingo.com', 'myfitnesspal.com', 'trello.com', 'chess.com', 'wattpad.com', 'dailymotion.com', 'imgur.com', 'last.fm', 'myspace.com', 'tumblr.com'];
+const POPULAR = [['adobe.com', 'Adobe'], ['linkedin.com', 'LinkedIn'], ['dropbox.com', 'Dropbox'], ['canva.com', 'Canva'], ['twitter.com', 'X / Twitter'], ['facebook.com', 'Facebook'], ['instagram.com', 'Instagram'], ['yahoo.com', 'Yahoo'], ['deezer.com', 'Deezer'], ['myfitnesspal.com', 'MyFitnessPal'], ['duolingo.com', 'Duolingo'], ['tumblr.com', 'Tumblr'], ['myspace.com', 'Myspace'], ['last.fm', 'Last.fm'], ['dailymotion.com', 'Dailymotion'], ['imgur.com', 'Imgur'], ['wattpad.com', 'Wattpad'], ['chess.com', 'Chess.com'], ['trello.com', 'Trello'], ['twitch.tv', 'Twitch'], ['discord.com', 'Discord'], ['amazon.com', 'Amazon'], ['paypal.com', 'PayPal'], ['ebay.com', 'eBay'], ['google.com', 'Google'], ['apple.com', 'Apple'], ['microsoft.com', 'Microsoft'], ['xing.com', 'XING'], ['tiktok.com', 'TikTok'], ['netflix.com', 'Netflix'], ['spotify.com', 'Spotify'], ['zalando.de', 'Zalando'], ['otto.de', 'Otto'], ['mydealz.de', 'mydealz'], ['booking.com', 'Booking.com'], ['airbnb.com', 'Airbnb'], ['lieferando.de', 'Lieferando'], ['gmx.net', 'GMX'], ['web.de', 'WEB.DE'], ['t-online.de', 't-online']];
+const POP_NAME = new Map(POPULAR);
 const DC = { 'Email addresses': 'E-Mail-Adressen', Passwords: 'Passwörter', Names: 'Namen', Usernames: 'Benutzernamen', 'Phone numbers': 'Telefonnummern', 'Physical addresses': 'Anschriften', 'Dates of birth': 'Geburtsdaten', 'IP addresses': 'IP-Adressen', Genders: 'Geschlecht', 'Credit cards': 'Kreditkartendaten', 'Partial credit card data': 'Teile von Kreditkartendaten', 'Bank account numbers': 'Kontonummern', 'Password hints': 'Passwort-Hinweise', 'Security questions and answers': 'Sicherheitsfragen', 'Geographic locations': 'Standorte', 'Job titles': 'Berufsbezeichnungen', Employers: 'Arbeitgeber', 'Social media profiles': 'Social-Media-Profile', 'Website activity': 'Aktivitäten auf der Website', Purchases: 'Einkäufe', 'Device information': 'Geräteinformationen', 'Government issued IDs': 'Ausweisdaten', 'Auth tokens': 'Anmelde-Tokens', 'Private messages': 'Private Nachrichten', 'Spoken languages': 'Sprachen', 'Time zones': 'Zeitzonen', 'Avatars': 'Profilbilder', 'Salutations': 'Anreden', 'Account balances': 'Kontostände', 'Income levels': 'Einkommen', 'Payment histories': 'Zahlungsverläufe', 'Browser user agent details': 'Browser-Angaben', 'Social security numbers': 'Sozialversicherungsnummern', 'Marital statuses': 'Familienstand', 'Nationalities': 'Staatsangehörigkeit', 'Education levels': 'Bildungsabschluss' };
 const dcDe = c => DC[c] ?? c;
 const accKey = b => b.dom || 'name:' + b.n;
-const bLabel = k => { const b = state.breaches?.find(x => accKey(x) === k || x.dom === k); return b ? (b.dom ? `${b.t} (${b.dom})` : b.t) : k; };
+const bLabel = k => (POP_NAME.has(k) ? POP_NAME.get(k) : bLabel2(k));
+const bLabel2 = k => { const b = state.breaches?.find(x => accKey(x) === k || x.dom === k); return b ? (b.dom ? `${b.t} (${b.dom})` : b.t) : k; };
 const breachesFor = k => (state.breaches ?? []).filter(b => k.startsWith('name:') ? 'name:' + b.n === k : b.dom === k || b.dom.endsWith('.' + k));
 function myBreaches() { return [...state.acc].flatMap(k => breachesFor(k).map(b => ({ ...b, k }))); }
 function loadBreaches() {
@@ -274,8 +276,9 @@ function viewAcc() {
   const open = mine.filter(b => !state.bSeen.has(b.n));
   const opts = state.breaches ? (q
     ? state.breaches.filter(b => (b.t + ' ' + b.dom).toLowerCase().includes(q)).slice(0, 12).map(b => accKey(b))
-    : POPULAR) : [];
-  const pick = [...new Set(opts)].filter(k => !state.acc.has(k));
+    : POPULAR.map(p => p[0])) : [];
+  const pickAll = [...new Set(opts)].filter(k => !state.acc.has(k));
+  const pick = q || state.accMore ? pickAll : pickAll.slice(0, 5);
   const pw = state.pw;
   return `<section class="hero ${open.some(b => b.dc.includes('Passwords')) ? 'l1' : open.length ? 'l2' : state.acc.size ? '' : 'setup'}">${open.length ? ALERT : SHIELD}<div>
       <h1>${!state.acc.size ? 'Sind deine Daten in Gefahr?' : open.length ? `${open.length} ${open.length === 1 ? 'Datenleck' : 'Datenlecks'} bei deinen Diensten` : 'Keine offenen Datenlecks'}</h1>
@@ -284,9 +287,10 @@ function viewAcc() {
 
     <section class="box"><h2>Deine Dienste</h2>
       ${state.acc.size ? `<div class="wchips">${[...state.acc].map(k => `<button class="chip" aria-pressed="true" data-act="accDel" data-k="${esc(k)}">${esc(bLabel(k))} ✕</button>`).join('')}</div>` : '<p class="hint" style="margin:0">Noch keine Dienste ausgewählt.</p>'}
-      <input class="search" id="accq" type="search" style="margin-top:12px" placeholder="Dienst suchen, z. B. Adobe oder dropbox.com" value="${esc(state.accQ)}" aria-label="Dienst suchen">
+      <input class="search" id="accq" type="search" style="margin-top:12px" placeholder="Dienst suchen, z. B. Adobe" value="${esc(state.accQ)}" aria-label="Dienst suchen">
       ${!state.breaches ? '<p class="hint">Lädt die Liste bekannter Datenlecks …</p>' : `<p class="hint" style="margin-bottom:8px">${q ? 'Treffer aus über ' + Math.floor(state.breaches.length / 100) * 100 + ' bekannten Datenlecks:' : 'Häufig genutzte Dienste:'}</p>
-      <div class="wchips">${pick.map(k => `<button class="chip" data-act="accAdd" data-k="${esc(k)}">+ ${esc(bLabel(k))}</button>`).join('') || '<span class="hint">Kein Treffer – für diesen Dienst ist kein Datenleck bekannt.</span>'}</div>`}
+      <div class="wchips">${pick.map(k => `<button class="chip" data-act="accAdd" data-k="${esc(k)}">+ ${esc(bLabel(k))}</button>`).join('') || '<span class="hint">Kein Treffer – für diesen Dienst ist kein Datenleck bekannt.</span>'}</div>
+      ${!q && pickAll.length > 5 ? `<button class="linkbtn" data-act="accMore">${state.accMore ? 'Weniger anzeigen' : `${pickAll.length - 5} weitere anzeigen`}</button>` : ''}`}
     </section>
 
     <section class="box"><h2>Ist mein Passwort bekannt?</h2>
@@ -300,7 +304,7 @@ function viewAcc() {
       <ul><li>${ext('Have I Been Pwned', 'https://haveibeenpwned.com/')} – sofortiges Ergebnis, mit Benachrichtigung bei neuen Lecks</li>
       <li>${ext('HPI Identity Leak Checker', 'https://sec.hpi.de/ilc/')} – Hasso-Plattner-Institut, Ergebnis per E-Mail</li></ul></section>
 
-    ${state.breaches ? `<details class="box"><summary>Neueste Datenlecks weltweit</summary><div class="list one" style="margin-top:10px">${state.breaches.slice(0, 15).map(b => breachCard(b, false)).join('')}</div></details>` : ''}
+    ${state.breaches ? `<details class="box"><summary>Die 5 neuesten Datenlecks weltweit</summary><div class="list one" style="margin-top:10px">${state.breaches.slice(0, 5).map(b => breachCard(b, false)).join('')}</div></details>` : ''}
     <p class="note">Daten zu Datenlecks: ${ext('Have I Been Pwned', 'https://haveibeenpwned.com/')} (${ext('CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/')}), übersetzt und gekürzt. Have I Been Pwned® ist eine Marke von Superlative Enterprises; keine Verbindung zu dieser App.</p>`;
 }
 async function checkPw(pw) {
@@ -354,6 +358,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '0.9.2', d: '2026-12-09', n: ['Konten: nur die 5 wichtigsten Dienste vorgeschlagen, weitere auf Wunsch', 'Mehr Abstand bei „Anheften / Erledigt“ in Sammelmeldungen'] },
   { v: '0.9.1', d: '2026-12-09', n: ['Anonyme Nutzungsstatistik mit Cloudflare Web Analytics (ohne Cookies, abschaltbar unter Info → Datenschutz; „Do Not Track“ wird beachtet)', 'Neues App-Symbol im Stil der anderen Radare'] },
   { v: '0.9', d: '2026-12-09', n: ['Neuer Bereich „Konten“: Dienste auswählen und bekannte Datenlecks sehen – ohne E-Mail-Adresse', 'Passwort-Check: prüft, ob ein Passwort in Datenlecks auftaucht; das Passwort verlässt das Gerät nicht', 'Kennzeichen „Angriffscode öffentlich“ (Exploit-DB); solche Lücken werden mindestens als „Zeitnah aktualisieren“ eingestuft', 'Datenlecks bei deinen Diensten erscheinen auch in „Für mich“'] },
   { v: '0.8.1', d: '2026-12-09', n: ['Automatische Aktualisierung: neue Daten alle 5 Minuten und beim Zurückkehren in die App, ohne Neuladen; Hinweis bei neuen Meldungen für dich', 'Neue App-Versionen werden automatisch geladen, sobald du die App gerade nicht benutzt'] },
@@ -594,8 +599,8 @@ function groupHtml(key) {
     <div class="l-${g.level}"><div class="meta"><span class="badge">${LEVEL[g.level].name}</span><span>${dateDe(date)}</span></div>
     <h1 id="sheetTitle">${esc(grpName(g))}: ${items.length} neue Sicherheitslücken</h1>
     <section class="box act"><h2>Was soll ich tun?</h2><p>Installiere das aktuelle Update – damit sind in der Regel alle diese Lücken auf einmal geschlossen.</p>${p?.upd ? `<p><b>So geht’s:</b> ${esc(p.upd)}</p>` : ''}</section>
-    <div class="sec"><h2>Einzelne Lücken</h2><span>${items.filter(i => i.level === 2).length} kritisch</span></div>
     ${markBtns(key)}
+    <div class="sec"><h2>Einzelne Lücken</h2><span>${items.filter(i => i.level === 2).length} kritisch</span></div>
     <div class="list one">${items.sort((a, b) => a.level - b.level || (b.epss ?? 0) - (a.epss ?? 0) || (b.cvss || 0) - (a.cvss || 0)).map(it => cardHtml({ t: 'one', it })).join('')}</div></div>`;
 }
 
@@ -727,6 +732,7 @@ document.addEventListener('click', e => {
   if (act === 'showNo') state.showNo = !state.showNo;
   if (act === 'stats') { store.set('noStats', statsOn()); if (statsOn()) loadStats(); else showToast('<span>Statistik abgeschaltet – wirkt ab dem nächsten Öffnen</span>', 4000); }
   if (act === 'accAdd') { state.acc.add(b.dataset.k); store.set('acc', [...state.acc]); state.accQ = ''; }
+  if (act === 'accMore') state.accMore = !state.accMore;
   if (act === 'accDel') { state.acc.delete(b.dataset.k); store.set('acc', [...state.acc]); }
   if (act === 'bSeen') { const n = b.dataset.n; state.bSeen.has(n) ? state.bSeen.delete(n) : state.bSeen.add(n); store.set('bSeen', [...state.bSeen]); }
   if (act === 'reload') { location.reload(); return; }
