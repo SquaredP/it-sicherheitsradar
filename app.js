@@ -77,7 +77,7 @@ function shortProd(p) {
   return out.length > 2 ? out.slice(0, 2).join(', ') + ' u. a.' : out.join(', ');
 }
 function displayName(it) {
-  let v = it.vendor || '', p = shortProd((it.product || '').replace(/^multiple products$/i, 'mehrere Produkte'));
+  let v = String(it.vendor || '').replace(/_/g, ' ').replace(/\s+(SE|AG|Inc\.?|Corp\.?|Corporation|Ltd\.?|GmbH|LLC|Co\.?)$/i, '').trim(), p = shortProd((it.product || '').replace(/^multiple products$/i, 'mehrere Produkte'));
   if (v && p.toLowerCase().startsWith(v.toLowerCase())) v = '';
   const n = [v, p].filter(Boolean).join(' ');
   return n || it.title || it.id;
@@ -488,7 +488,7 @@ function scamDetailHtml(x) {
   const via = { 'E-Mail': 'per E-Mail', SMS: 'per SMS', 'QR-Code': 'über QR-Codes', Anruf: 'per Anruf', 'Fake-Shop': 'über einen Fake-Shop', Betrug: 'online' }[x.k] ?? 'online';
   return `<button class="back" data-act="back">‹ Zurück</button>
     <div class="l-3 scam"><div class="meta"><span class="badge">Betrugswarnung</span><span>${dateDe(x.d)}</span></div>
-    <h1 id="sheetTitle">${esc(x.t)}</h1>
+    <h1 id="sheetTitle">${esc(x.t)}</h1>${addAccHtml(x.b ?? [])}
     <p class="lead">Betrüger versuchen ${via}, an Zugangsdaten, Geld oder persönliche Daten zu kommen.${mine ? ' Du hast angegeben, dort ein Konto zu haben.' : ''}</p>
     <section class="box act"><h2>Was soll ich tun?</h2><ul>
       <li>Nicht auf Links, QR-Codes oder Anhänge klicken und nicht antworten.</li>
@@ -510,7 +510,7 @@ function breachDetailHtml(b) {
   const k = 'b:' + b.n, lv = bLevel(b), mine = bMine(b);
   return `<button class="back" data-act="back">‹ Zurück</button>
     <div class="l-${lv}"><div class="meta"><span class="badge">${lv === 1 ? 'Passwort ändern' : 'Datenleck'}</span><span>Leck vom ${new Date(b.bd + 'T12:00:00').toLocaleDateString('de-DE')} · bekannt seit ${new Date(b.ad + 'T12:00:00').toLocaleDateString('de-DE')}</span></div>
-    <h1 id="sheetTitle">Datenleck bei ${esc(b.t)}</h1>
+    <h1 id="sheetTitle">Datenleck bei ${esc(b.t)}</h1>${mine ? '' : addAccHtml([accKey(b)])}
     <section class="box"><h2>Was ist passiert?</h2><p>Bei <b>${esc(b.t)}</b>${b.dom ? ` (${esc(b.dom)})` : ''} wurden Daten von <b>${b.c.toLocaleString('de-DE')}</b> Konten erbeutet und sind im Umlauf.</p></section>
     <section class="box"><h2>Welche Daten?</h2><p>${esc(b.dc.map(dcDe).join(', '))}</p></section>
     <section class="box"><h2>Bin ich betroffen?</h2><p>${mine ? 'Möglicherweise: Du hast angegeben, dort ein Konto zu haben.' : 'Nur wenn du dort ein Konto hast oder hattest.'} Ob genau deine E-Mail-Adresse dabei ist, prüfst du kostenlos bei ${ext('Have I Been Pwned', 'https://haveibeenpwned.com/')} oder dem ${ext('HPI Identity Leak Checker', 'https://sec.hpi.de/ilc/')}.</p></section>
@@ -645,7 +645,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
-  { v: '2.0', d: '2026-12-09', n: ['Betrugswarnungen: Phishing-Radar der Verbraucherzentrale und Watchlist Internet – in „Für mich“, wenn es um deine Konten geht, und unter „Lücken“ (Art „Betrug“)', 'Konten: Banken, Paketdienste und Mobilfunk für passende Phishing-Warnungen', 'Neue Quellen: Adobe, SAP, Oracle, Samsung, FRITZ!, Zero Day Initiative, CERT/CC, weitere Hersteller über CSAF und optional VulnCheck KEV', 'Info → Datenquellen: jede Quelle einzeln abschaltbar, sortierbar nach Thema, Lizenz oder A bis Z (innerhalb der Gruppen alphabetisch)'] },
+  { v: '2.0', d: '2026-12-09', n: ['Betrugswarnungen: Phishing-Radar der Verbraucherzentrale und Watchlist Internet – in „Für mich“, wenn es um deine Konten geht, und unter „Lücken“ (Art „Betrug“)', 'Konten: Banken, Paketdienste und Mobilfunk für passende Phishing-Warnungen', 'Neue Quellen: Adobe, SAP, Oracle, Samsung, FRITZ!, Zero Day Initiative, CERT/CC, weitere Hersteller über CSAF und optional VulnCheck KEV', 'In jeder Meldung direkt unter dem Titel: Gerät, App oder Konto mit einem Tipp zu „Meins“ hinzufügen – auch bei Datenlecks und Betrugswarnungen', 'Info → Datenquellen: jede Quelle einzeln abschaltbar, sortierbar nach Thema, Lizenz oder A bis Z (innerhalb der Gruppen alphabetisch)'] },
   { v: '1.9', d: '2026-12-09', n: ['Ruhigeres Farbschema in Grün, passend zum Logo; Warnstufen-Farben bleiben', 'Detailansicht entschlackt: kurze Zusammenfassung oben, „Was soll ich tun?“ direkt darunter, weitere Quellen aufklappbar', 'Kürzere Produktnamen in Titeln (ohne Versionsangaben und Wiederholungen)'] },
   { v: '1.8', d: '2026-12-09', n: ['„Meins“ neu geordnet: Privat, Beruflich und Konten – jeweils deine Auswahl, die 10 beliebtesten und alle von A bis Z', 'Konten werden wie Geräte und Apps per Schalter gewählt', 'Einrichtung zeigt die vier Schritte als Fortschrittsleiste; „Überspringen“ in jedem Schritt', 'In jeder Meldung: Produkt oder Hersteller mit einem Tipp zu „Meins“ hinzufügen'] },
   { v: '1.7', d: '2026-12-09', n: ['Neue Quellen: Apple, Google Chrome, Palo Alto Networks, Fortinet, Ivanti, CISA ICS-Advisories (Industrie, Medizingeräte) und NCSC-NL', 'Bestätigt Apple, Google, Palo Alto Networks oder Fortinet einen Angriff, steht die Lücke sofort unter „Sofort handeln“ – oft bevor sie im CISA-Katalog steht', 'Chrome-Lücken werden jetzt auch ohne CVSS-Wert gemeldet'] },
@@ -873,12 +873,14 @@ const linkLi = u => { try { const h = new URL(u); return h.protocol === 'https:'
 // „Zu Meins hinzufügen“: Katalogprodukt einschalten oder Hersteller als eigenen Begriff beobachten
 function addMineHtml(it) {
   const prods = (it.products ?? []).filter(p => state.prod.has(p) && !state.sel.has(p)).slice(0, 3);
+  if (isMine(it) && !prods.length) return '';
   const vendor = String(it.vendor || '').split(',')[0].replace(/_/g, ' ').trim();
   const term = /^(n\/a|unknown|npm|pip|pypi|maven|go|nuget|composer|rubygems|crates\.io|rust|actions|)$/i.test(vendor) ? String(it.product || '').split(',')[0].trim() : vendor;
-  const btns = prods.map(p => `<button class="btn ghost" data-act="addProd" data-pid="${p}">+ ${esc(state.prod.get(p).name)} zu Meins</button>`);
-  if (!prods.length && term && !state.kw.some(k => k.toLowerCase() === term.toLowerCase())) btns.push(`<button class="btn ghost" data-act="addKw" data-k="${esc(term.slice(0, 40))}">+ „${esc(term.slice(0, 40))}“ beobachten</button>`);
-  return btns.length ? `<div class="markrow addmine">${btns.join('')}</div>` : '';
+  const btns = prods.map(p => `<button class="btn ghost" data-act="addProd" data-pid="${p}">+ ${esc(state.prod.get(p).name)}</button>`);
+  if (!prods.length && !isMine(it) && term && !state.kw.some(k => k.toLowerCase() === term.toLowerCase())) btns.push(`<button class="btn ghost" data-act="addKw" data-k="${esc(term.slice(0, 40))}">+ „${esc(term.slice(0, 40))}“ beobachten</button>`);
+  return btns.length ? `<div class="addmine"><span>Zu Meins hinzufügen:</span>${btns.join('')}</div>` : '';
 }
+const addAccHtml = keys => { const k = keys.filter(x => !state.acc.has(x)); return k.length ? `<div class="addmine"><span>Zu Meins hinzufügen:</span>${k.map(x => `<button class="btn ghost" data-act="addAcc" data-k="${esc(x)}">+ ${esc(bLabel(x))}</button>`).join('')}</div>` : ''; };
 function detailHtml(it) {
   const mine = isMine(it);
   const links = [...(it.id.startsWith('CVE-') ? [`https://www.cve.org/CVERecord?id=${it.id}`] : []), ...it.links];
@@ -886,11 +888,11 @@ function detailHtml(it) {
   const verTxt = vs === 'yes' ? 'Ja – deine angegebene Version liegt im betroffenen Bereich.' : vs === 'no' ? 'Vermutlich nicht – deine angegebene Version wird nicht als betroffen genannt. Prüfe es im Zweifel beim Hersteller.' : null;
   return `<button class="back" data-act="back">‹ Zurück</button>
     <div class="l-${it.level}"><div class="meta"><span class="badge">${LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span></div>
-    <h1 id="sheetTitle">${esc(titleDe(it))}</h1>${tagsHtml(it)}
+    <h1 id="sheetTitle">${esc(titleDe(it))}</h1>${tagsHtml(it)}${addMineHtml(it)}
     <p class="lead">${it.level === 1 ? `Angreifer nutzen diese Lücke bereits aus.${it.ransomware ? ' Auch für Erpressungs-Angriffe (Ransomware).' : ''}` : `${it.level === 2 ? 'Kritische' : 'Schwere'} Lücke, bisher keine bestätigten Angriffe.`} ${EFFECT[effectKind(it)]}</p>
     <section class="box act"><h2>Was soll ich tun?</h2>${adviceHtml(it)}</section>
     <section class="box"><h2>Bin ich betroffen?</h2>
-      <p>${verTxt ?? (mine ? 'Wahrscheinlich ja: Das Produkt gehört zu deiner Auswahl. Ob genau deine Version betroffen ist, steht in den Hinweisen des Herstellers.' + (Object.keys(state.ver).length ? '' : ' Tipp: Unter „Meins“ kannst du deine Version angeben.') : 'Nur wenn du das genannte Produkt nutzt. Es gehört nicht zu deiner Auswahl.')}</p>${mine ? '' : addMineHtml(it)}</section>
+      <p>${verTxt ?? (mine ? 'Wahrscheinlich ja: Das Produkt gehört zu deiner Auswahl. Ob genau deine Version betroffen ist, steht in den Hinweisen des Herstellers.' + (Object.keys(state.ver).length ? '' : ' Tipp: Unter „Meins“ kannst du deine Version angeben.') : 'Nur wenn du das genannte Produkt nutzt. Es gehört nicht zu deiner Auswahl.')}</p></section>
     ${riskBox(it)}
     ${widBox(it)}
     ${refsBox(it)}
@@ -917,7 +919,7 @@ function groupHtml(key) {
   const p = g.pid && state.prod.get(g.pid);
   return `<button class="back" data-act="back">‹ Zurück</button>
     <div class="l-${g.level}"><div class="meta"><span class="badge">${LEVEL[g.level].name}</span><span>${dateDe(date)}</span></div>
-    <h1 id="sheetTitle">${esc(grpName(g))}: ${items.length} neue Sicherheitslücken</h1>
+    <h1 id="sheetTitle">${esc(grpName(g))}: ${items.length} neue Sicherheitslücken</h1>${g.pid && !state.sel.has(g.pid) ? `<div class="addmine"><span>Zu Meins hinzufügen:</span><button class="btn ghost" data-act="addProd" data-pid="${g.pid}">+ ${esc(p.name)}</button></div>` : ''}
     <section class="box act"><h2>Was soll ich tun?</h2><p>Installiere das aktuelle Update – damit sind in der Regel alle diese Lücken auf einmal geschlossen.</p>${p?.upd ? `<p><b>So geht’s:</b> ${esc(p.upd)}</p>` : ''}</section>
     ${markBtns(key)}
     <div class="sec"><h2>Einzelne Lücken</h2><span>${items.filter(i => i.level === 2).length} kritisch</span></div>
@@ -1287,6 +1289,7 @@ document.addEventListener('click', e => {
   if (act === 'ctx') state.appsCtx = b.dataset.v;
   if (act === 'srcSort') { state.srcSort = b.dataset.v; store.set('srcSort', state.srcSort); }
   if (act === 'srcAll') { SRC_OFF.clear(); store.set('srcOff', []); applySources(); }
+  if (act === 'addAcc') { state.acc.add(b.dataset.k); store.set('acc', [...state.acc]); showToast(`<span>${esc(bLabel(b.dataset.k))} gehört jetzt zu Meins</span>`, 3000); const y = scrollY; render(); scrollTo(0, y); route(); return; }
   if (act === 'addProd' || act === 'addKw') {
     if (act === 'addProd') { state.sel.add(b.dataset.pid); saveSel(); } else { state.kw.push(b.dataset.k); saveSel(); }
     showToast(`<span>${esc(act === 'addProd' ? state.prod.get(b.dataset.pid).name : '„' + b.dataset.k + '“')} gehört jetzt zu Meins</span>`, 3000);

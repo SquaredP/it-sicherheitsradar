@@ -904,7 +904,7 @@ try {
 try {
   const html = await getText('https://fritz.com/pages/sicherheitsinformationen-zu-updates', UAH).catch(() => getText('https://fritz.com/en/pages/security-information-about-updates', UAH));
   const txt = strip(html); let created = 0;
-  for (const m of txt.matchAll(/(\d{2})\.(\d{2})\.(\d{4})[^]{0,400}?FRITZ!OS\s*(\d+\.\d+)/g)) {
+  for (const m of txt.matchAll(/(\d{2})[./](\d{2})[./](\d{4})[^]{0,200}?FRITZ!OS\s*(\d+\.\d+)/g)) {
     const d = `${m[3]}-${m[2]}-${m[1]}`; if (d < ago || d > todayIso) continue;
     const id = `FRITZOS-${m[4]}`; if (items.has(id)) continue;
     const it = { id, src: 'avm', level: 3, base: 3, cvss: null, date: d, vendor: 'AVM', product: 'FRITZ!Box', title: `FRITZ!OS ${m[4]}: Sicherheitsverbesserungen`, desc: '',
