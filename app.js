@@ -901,7 +901,7 @@ async function load() {
 
 // ---- Anonyme Statistik (Cloudflare Web Analytics, ohne Cookies) ------------------
 // Token aus dem Cloudflare-Dashboard (Web Analytics → Site hinzufügen). Leer = aus.
-const CF_TOKEN = '';
+const CF_TOKEN = 'be131d4e5c2b41a2ba36a66d88db312d';
 const statsOn = () => !store.get('noStats', false) && navigator.doNotTrack !== '1' && navigator.globalPrivacyControl !== true;
 function loadStats() {
   if (!CF_TOKEN || !/github\.io$/.test(location.hostname) || document.getElementById('cfwa')) return;
