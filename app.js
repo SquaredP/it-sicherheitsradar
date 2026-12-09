@@ -23,7 +23,7 @@ const state = {
   all: { level: 0, days: 30, q: '', limit: 40, st: 0, kind: 0 },
   homeDays: 30, appsCtx: 'alle', appsQ: '',
   acc: new Set(store.get('acc', [])), breaches: null, accQ: '', pw: null,
-  expert: store.get('expert', false), homeAll: false,
+  expert: store.get('expert', false), homeAll: false, homeSort: store.get('homeSort', 'crit'),
   ver: store.get('ver', {}), prodRx: new Map(), showNo: false, wiz: null,
   ack: new Set([...store.get('ack', []).filter(k => !k.includes('|')), ...store.get('bSeen', []).map(n => 'b:' + n)]), pin: new Set(store.get('pin', []).filter(k => !k.includes('|'))), showAck: false, confirm: null,
 };
@@ -211,6 +211,7 @@ const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5
 const ALERT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17v.2"/></svg>';
 
 // ---- Ansichten ----------------------------------------------------------------
+const sortLink = () => `<button class="linkbtn sort" data-act="homeSort">${state.homeSort === 'date' ? 'Nach Dringlichkeit' : 'Nach Datum'}</button>`;
 function viewHome() {
   const nSel = state.sel.size + state.kw.length;
   if (!nSel && !store.get('wizDone', false)) return viewWizard();
@@ -252,7 +253,8 @@ function viewHome() {
   const bPinned = myB.filter(b => state.pin.has('b:' + b.n)).map(bEntry);
   const bAcked = myB.filter(b => state.ack.has('b:' + b.n) && !state.pin.has('b:' + b.n)).map(bEntry);
   const urgent = e => (e.t === 'breach' ? (e.level === 1 ? 0 : 1) : e.level === 1 && daysAgo(e.date) <= 14 ? 0 : 1);
-  const byUrg = (a, b) => urgent(a) - urgent(b) || b.date.localeCompare(a.date);
+  const byDate = (a, b) => b.date.localeCompare(a.date) || a.level - b.level;
+  const byUrg = state.homeSort === 'date' ? byDate : (a, b) => urgent(a) - urgent(b) || a.level - b.level || b.date.localeCompare(a.date);
   const list = [...entries(openItems, true, 'm'), ...bOpen.filter(b => !bNew(b)).map(bEntry)].sort(byUrg);
   const fresh = [...entries(newItems, true, 'n'), ...bOpen.filter(bNew).map(bEntry)].sort(byUrg);
   const nop = entries(notMe, true, 'x');
@@ -260,7 +262,7 @@ function viewHome() {
   const acked = [...entries(ackedItems, true, 'd'), ...bAcked];
   const more = mineAll.length > mine.length && state.homeDays < 365;
   if (!state.expert) {
-    const todoList = [...fresh, ...list];
+    const todoList = [...fresh, ...list].sort(byUrg);
     const urgentN = todoList.filter(e => e.level <= 2).length, n1x = todoList.filter(e => e.level === 1).length;
     const big = urgentN
       ? `<section class="hero ${n1x ? 'l1' : 'l2'} amp"><div><h1>${urgentN === 1 ? '1 Sache zu tun' : `${urgentN} Dinge zu tun`}</h1><p>${n1x ? `${n1x === 1 ? 'Eine davon' : `${n1x} davon`} am besten sofort.` : 'Nichts davon ist akut gefährlich.'}</p></div></section>`
@@ -268,7 +270,7 @@ function viewHome() {
     const show = state.homeAll ? todoList : todoList.filter(e => e.level <= 2).slice(0, 3);
     const rest = todoList.length - show.length;
     return `${big}${pinned.length ? `<div class="sec"><h2>Angeheftet</h2></div><div class="list">${pinned.map(cardHtml).join('')}</div>` : ''}
-      ${show.length ? `<div class="sec"><h2>Zu tun</h2></div><div class="list">${show.map(cardHtml).join('')}</div>` : ''}
+      ${show.length ? `<div class="sec"><h2>Zu tun</h2>${sortLink()}</div><div class="list">${show.map(cardHtml).join('')}</div>` : ''}
       ${rest > 0 ? `<button class="btn ghost wide" data-act="homeAll">${rest} weitere anzeigen</button>` : state.homeAll && todoList.length > 3 ? '<button class="btn ghost wide" data-act="homeAll">Weniger anzeigen</button>' : ''}
       ${hint('swipe', TOUCH ? 'Tipp: Nach links wischen = erledigt, nach rechts = anheften.' : 'Tipp: Mit ✓ erledigen, mit 📌 anheften.')}
       <p class="foot">${acked.length ? `<button class="linkbtn" data-act="showAck">${state.showAck ? 'Erledigte ausblenden' : `${acked.length} erledigt`}</button>` : ''}${more ? '<button class="linkbtn" data-act="homeMore">Ältere</button>' : ''}<button class="linkbtn" data-act="expert">Mehr Details anzeigen</button></p>
@@ -277,7 +279,7 @@ function viewHome() {
   return `${hero}${fresh.length ? `<div class="sec"><h2>Neu seit deinem letzten Besuch</h2><span>${newItems.length}</span></div><div class="list">${fresh.map(cardHtml).join('')}</div><button class="btn ghost wide" data-act="seen">Alle als gesehen markieren</button>` : ''}${pinned.length ? `<div class="sec"><h2>Angeheftet</h2><span>${pinned.length}</span></div><div class="list">${pinned.map(cardHtml).join('')}</div>` : ''}
     ${hint('swipe', TOUCH ? 'Tipp: Nach links wischen = erledigt, nach rechts = anheften.' : 'Tipp: Mit ✓ auf einer Karte erledigen, mit 📌 anheften – oder Tasten E und P.')}
     <p class="foot"><button class="linkbtn" data-act="expert">Einfache Ansicht</button></p>
-    <div class="sec"><h2>Für dich</h2><span>letzte ${state.homeDays === 365 ? '12 Monate' : state.homeDays + ' Tage'}</span></div>
+    <div class="sec"><h2>Für dich</h2><span>letzte ${state.homeDays === 365 ? '12 Monate' : state.homeDays + ' Tage'} · ${sortLink()}</span></div>
     ${list.length ? `<div class="list">${list.map(cardHtml).join('')}</div>` : '<p class="empty">Keine Meldungen in diesem Zeitraum.</p>'}
     ${more ? '<button class="btn ghost wide" data-act="homeMore">Ältere Meldungen anzeigen</button>' : ''}
     ${nop.length ? `<button class="btn ghost wide" data-act="showNo">${state.showNo ? 'Ausblenden' : `${notMe.length} vermutlich nicht betroffen (laut deiner Version)`}</button>${state.showNo ? `<div class="acked list">${nop.map(cardHtml).join('')}</div>` : ''}` : ''}
@@ -460,6 +462,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '1.1', d: '2026-12-09', n: ['„Für mich“ lässt sich nach Dringlichkeit oder nach Datum sortieren (Link neben „Zu tun“)', 'Info zeigt, ob die anonyme Statistik aktiv oder blockiert ist'] },
   { v: '1.0.2', d: '2026-12-09', n: ['Behoben: „Invalid Date“ bei einzelnen Lücken in Sammelmeldungen'] },
   { v: '1.0.1', d: '2026-12-09', n: ['Behoben: Nach einem Update konnte die Darstellung kaputt aussehen, weil der Browser alte Stildateien verwendete'] },
   { v: '1.0', d: '2026-12-09', n: ['Einfache Ansicht als Standard: pro Meldung nur Symbol, Titel und „Was tun?“; alle Kennzahlen in der Detailansicht oder in der Experten-Ansicht', 'Startseite als Ampel: „Alles gut“ oder „x Dinge zu tun“, die wichtigsten drei zuerst', '„Meine Apps“ und „Meine Konten“ zusammengeführt zu „Meins“', 'Einrichtung mit viertem Schritt „Wo hast du Konten?“', 'Hinweise erscheinen nur bei den ersten Besuchen'] },
@@ -843,6 +846,7 @@ document.addEventListener('click', e => {
   if (act === 'showAck') state.showAck = !state.showAck;
   if (act === 'showNo') state.showNo = !state.showNo;
   if (act === 'homeAll') state.homeAll = !state.homeAll;
+  if (act === 'homeSort') { state.homeSort = state.homeSort === 'date' ? 'crit' : 'date'; store.set('homeSort', state.homeSort); }
   if (act === 'expert') { state.expert = !state.expert; store.set('expert', state.expert); }
   if (act === 'hintX') { store.set('hint_' + b.dataset.h, 99); }
   if (act === 'stats') { store.set('noStats', statsOn()); if (statsOn()) loadStats(); else showToast('<span>Statistik abgeschaltet – wirkt ab dem nächsten Öffnen</span>', 4000); }

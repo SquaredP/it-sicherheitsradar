@@ -247,3 +247,5 @@ main{overflow-x:hidden}
 
 .swipehint{display:flex;align-items:center;gap:6px;margin-top:12px}
 .swipehint .linkbtn{flex:none}
+
+.sec .sort{font-size:13.5px;padding:0;text-transform:none;letter-spacing:0}
