@@ -21,7 +21,7 @@ const state = {
   kw: store.get('kw', []),
   lastVisit: store.get('lastVisit', null),
   all: { level: 0, days: 30, q: '', limit: 40, st: 0, kind: 0 },
-  homeDays: 30, appsCtx: 'alle', appsQ: '', grpOpen: new Set(), verOpen: null,
+  homeDays: 30, trMine: store.get('trMine', false), trBy: store.get('trBy', 'level'), trSel: null, appsCtx: 'alle', appsQ: '', grpOpen: new Set(), verOpen: null,
   acc: new Set(store.get('acc', [])), breaches: null, accQ: '', pw: null,
   expert: store.get('expert', false), homeAll: false, homeSort: store.get('homeSort', 'crit'), allSort: store.get('allSort', 'date'),
   ver: store.get('ver', {}), prodRx: new Map(), showNo: false, wiz: null,
@@ -472,7 +472,7 @@ function viewApps() {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
-  { v: '1.5', d: '2026-12-09', n: ['Neue Quellen: Mozilla (Firefox, Thunderbird), Android-Sicherheitsbulletins, EU-Schwachstellendatenbank (ENISA), Ubuntu und Debian', '„Angriffscode öffentlich“ jetzt auch aus Metasploit, Nuclei und der CISA-Bewertung – erscheint damit auch bei neuen Lücken', 'Filter „Stufe → Angriffscode“ unter „Lücken“', 'Lücken, die laut CISA oder ENISA ausgenutzt werden, stehen unter „Sofort handeln“'] },
+  { v: '1.5', d: '2026-12-09', n: ['Neuer Bereich „Trends“: Lücken je Tag, Woche oder Monat – stufenlos zoombar von einem Tag bis 12 Monate, quer gehalten größer', 'Kennzahlen mit Vergleich zum Vorzeitraum, Hersteller, Art der Lücken, Wochentage und deine Produkte', 'Neue Quellen: Mozilla (Firefox, Thunderbird), Android-Sicherheitsbulletins, EU-Schwachstellendatenbank (ENISA), Ubuntu und Debian', '„Angriffscode öffentlich“ jetzt auch aus Metasploit, Nuclei und der CISA-Bewertung – erscheint damit auch bei neuen Lücken', 'Filter „Stufe → Angriffscode“ unter „Lücken“', 'Lücken, die laut CISA oder ENISA ausgenutzt werden, stehen unter „Sofort handeln“'] },
   { v: '1.4', d: '2026-12-09', n: ['„Meins“: Kategorien lassen sich auf- und zuklappen, die Zahl zeigt deine Auswahl', 'Version nur noch bei Bedarf: kleiner Knopf „Version“ neben dem Produkt', '„Auswahl zurücksetzen“ entfernt auch Konten und Versionen; „Deine Daten“ zählt Datenlecks mit'] },
   { v: '1.3', d: '2026-12-09', n: ['„Lücken“: Sortierung nach Datum oder Dringlichkeit', 'Tipp auf „x Schwachstellen“ bzw. „x Datenlecks“ filtert direkt danach'] },
   { v: '1.2', d: '2026-12-09', n: ['Nach unten ziehen lädt die Daten neu – auch in der Homescreen-App'] },
@@ -808,10 +808,178 @@ function swipeDemo() {
   setTimeout(() => { c.classList.remove('swiping', 'demo'); delete c.dataset.dir; }, 3500);
 }
 
+// ---- Trends -------------------------------------------------------------------------
+const KIND_SHORT = { rce: 'Fremdcode ausführen', mem: 'Speicherfehler', auth: 'Zugang ohne Anmeldung', priv: 'Rechteausweitung', sqli: 'Datenbank-Angriff', xss: 'Webseiten-Manipulation', path: 'Dateizugriff', ssrf: 'Interne Anfragen (SSRF)', info: 'Datenabfluss', dos: 'Lahmlegen', csrf: 'Untergeschobene Aktionen', other: 'Sonstiges' };
+const TR_SERIES = {
+  level: { label: 'Stufe', keys: [1, 2, 3], of: i => i.level, name: k => LEVEL[k].name, col: k => `var(--l${k})` },
+  kind: { label: 'Art', keys: ['rce', 'mem', 'auth', 'priv', 'other'], of: i => (['rce', 'mem', 'auth', 'priv'].includes(i.k) ? i.k : 'other'), name: k => (k === 'other' ? 'Sonstige' : KIND_SHORT[k]), col: k => ({ rce: 'var(--l1)', mem: 'var(--l2)', auth: '#8e5bd6', priv: 'var(--l3)', other: 'var(--muted)' }[k]) },
+  src: { label: 'Herkunft', keys: ['vendor', 'oss'], of: i => (i.src === 'ghsa' ? 'oss' : 'vendor'), name: k => (k === 'oss' ? 'Open-Source-Pakete' : 'Hersteller-Produkte'), col: k => (k === 'oss' ? '#8e5bd6' : 'var(--accent)') },
+};
+const dayStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const trBounds = () => { const max = dayStart(Date.now()) + DAY, min = max - 365 * DAY; return { min, max }; };
+function trClamp(from, to) {
+  const { min, max } = trBounds();
+  let span = Math.min(365 * DAY, Math.max(DAY, to - from));
+  from = Math.max(min, Math.min(from, max - span));
+  return { from, to: from + span };
+}
+function trBuckets(from, to) {
+  const days = (to - from) / DAY;
+  const unit = days <= 45 ? 'day' : days <= 200 ? 'week' : 'month';
+  const out = [];
+  let t = dayStart(from);
+  if (unit === 'week') t -= ((new Date(t).getDay() + 6) % 7) * DAY;
+  if (unit === 'month') { const d = new Date(t); d.setDate(1); t = d.getTime(); }
+  while (t < to) {
+    const d = new Date(t);
+    const n = unit === 'day' ? dayStart(t + DAY * 1.5) : unit === 'week' ? dayStart(t + DAY * 7.5) : new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+    out.push({ a: t, b: n }); t = n;
+  }
+  return { unit, out };
+}
+const isoDay = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+function trData() {
+  const r = state.tr;
+  const all = state.trMine ? state.feed.items.filter(isMine) : state.feed.items;
+  const fromS = isoDay(r.from), toS = isoDay(r.to - 1);
+  const inR = all.filter(i => i.date >= fromS && i.date <= toS);
+  const span = r.to - r.from, pf = isoDay(r.from - span), pt = isoDay(r.from - 1);
+  const prev = all.filter(i => i.date >= pf && i.date <= pt).length;
+  const br = (state.breaches ?? []).filter(b => b.ad >= fromS && b.ad <= toS && (!state.trMine || bMine(b)));
+  return { all, inR, prev, br, fromS, toS };
+}
+function trChart(d) {
+  const r = state.tr, S = TR_SERIES[state.trBy];
+  const { unit, out } = trBuckets(r.from, r.to);
+  const idx = new Map();
+  out.forEach((b, i) => { b.v = Object.fromEntries(S.keys.map(k => [k, 0])); b.n = 0; for (let t = b.a; t < b.b; t += DAY) idx.set(isoDay(t), i); });
+  for (const it of d.all) { const i = idx.get(it.date); if (i == null) continue; const k = S.of(it); if (k in out[i].v) { out[i].v[k]++; out[i].n++; } }
+  const W = Math.max(300, $('#view')?.clientWidth || 360), H = innerWidth > innerHeight && innerHeight < 560 ? Math.max(150, innerHeight - 205) : Math.round(Math.min(Math.max(innerHeight * 0.32, 190), 420));
+  const pl = 34, pr = 6, pt = 10, pb = 26, cw = W - pl - pr, ch = H - pt - pb;
+  const maxV = Math.max(1, ...out.map(b => b.n));
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000].find(s => maxV / s <= 4) ?? 10000;
+  const top = Math.ceil(maxV / step) * step;
+  const x = t => pl + ((t - r.from) / (r.to - r.from)) * cw, y = v => pt + ch - (v / top) * ch;
+  let g = '';
+  for (let v = 0; v <= top; v += step) g += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${pl - 5}" y="${y(v) + 4}" text-anchor="end">${v >= 1000 ? (v / 1000) + 'k' : v}</text>`;
+  let bars = '';
+  const sel = state.trSel;
+  out.forEach((b, i) => {
+    const x0 = Math.max(pl, x(b.a)), x1 = Math.min(W - pr, x(b.b)), w = Math.max(1, (x1 - x0) * 0.82), xx = x0 + (x1 - x0 - w) / 2;
+    if (x1 <= pl || x0 >= W - pr) return;
+    let acc = 0;
+    for (const k of S.keys) { const v = b.v[k]; if (!v) continue; bars += `<rect x="${xx.toFixed(1)}" y="${y(acc + v).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(acc) - y(acc + v)).toFixed(1)}" fill="${S.col(k)}"${sel != null && sel !== i ? ' opacity=".35"' : ''}/>`; acc += v; }
+    bars += `<rect x="${x0.toFixed(1)}" y="${pt}" width="${Math.max(1, x1 - x0).toFixed(1)}" height="${ch}" fill="transparent" data-bi="${i}"/>`;
+  });
+  // Achse: Beschriftungen ohne Überlappung
+  const fmt = unit === 'month' ? t => new Date(t).toLocaleDateString('de-DE', { month: 'short', year: '2-digit' }) : t => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
+  const every = Math.max(1, Math.ceil(out.length / Math.max(2, Math.floor(cw / 58))));
+  let ax = '';
+  out.forEach((b, i) => { if (i % every) return; const cx = (Math.max(pl, x(b.a)) + Math.min(W - pr, x(b.b))) / 2; if (cx < pl + 10 || cx > W - pr - 10) return; ax += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${fmt(b.a)}</text>`; });
+  state.trOut = out; state.trUnit = unit;
+  const legend = S.keys.map(k => `<span><i style="background:${S.col(k)}"></i>${esc(S.name(k))}</span>`).join('');
+  return `<svg id="trsvg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Schwachstellen je ${{ day: 'Tag', week: 'Woche', month: 'Monat' }[unit]}">${g}${bars}${ax}</svg><div class="legend">${legend}</div>`;
+}
+function trTip() {
+  const b = state.trOut?.[state.trSel]; if (!b) return `<p class="note">Tippe auf einen Balken für Details. ${TOUCH ? 'Mit zwei Fingern zoomen, mit einem verschieben.' : 'Mausrad zoomt, Ziehen verschiebt.'}</p>`;
+  const S = TR_SERIES[state.trBy], unit = state.trUnit;
+  const lbl = unit === 'day' ? new Date(b.a).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' }) : unit === 'week' ? `Woche ab ${new Date(b.a).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}` : new Date(b.a).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  return `<p class="tip"><b>${lbl}: ${b.n} Lücken</b><br>${S.keys.filter(k => b.v[k]).map(k => `<span><i style="background:${S.col(k)}"></i>${esc(S.name(k))} ${b.v[k]}</span>`).join(' ')}</p>`;
+}
+function hbars(rows, total) {
+  const max = Math.max(1, ...rows.map(r => r[1]));
+  return rows.length ? `<div class="hb">${rows.map(([l, v, c]) => `<div><span>${esc(l)}</span><b>${v}</b><i style="width:${(v / max * 100).toFixed(1)}%${c ? ';background:' + c : ''}"></i></div>`).join('')}</div>` : '<p class="note">Keine Daten im Zeitraum.</p>';
+}
+function trBody() {
+  const d = trData(), r = state.tr, n = d.inR.length;
+  const weeks = Math.max(1, (r.to - r.from) / (7 * DAY));
+  const diff = d.prev ? Math.round((n - d.prev) / d.prev * 100) : null;
+  const l1 = d.inR.filter(i => i.level === 1).length, xp = d.inR.filter(hasXp).length;
+  const tile = (v, l, cls = '') => `<div class="kpi ${cls}"><b>${v}</b><span>${l}</span></div>`;
+  const count = f => { const m = new Map(); for (const i of d.inR) { const k = f(i); if (k) m.set(k, (m.get(k) ?? 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]); };
+  const vend = count(i => (i.src === 'ghsa' ? 'Open-Source-Pakete' : (i.vendor || '').split(',')[0].trim().replace(/_/g, ' ').replace(/\s+(SE|AG|Inc\.?|Corp\.?|Corporation|Ltd\.?|GmbH|LLC)$/i, '').replace(/\b\w/g, c => c.toUpperCase()).slice(0, 30)));
+  const kinds = count(i => KIND_SHORT[i.k] ?? KIND_SHORT.other);
+  const wd = Array(7).fill(0); for (const i of d.inR) wd[(new Date(i.date + 'T12:00:00').getDay() + 6) % 7]++;
+  const mineP = state.sel.size ? count(i => myProducts(i).map(p => state.prod.get(p)?.name)[0]) : [];
+  const pwn = d.br.reduce((s, b) => s + (b.c || 0), 0);
+  const rng = `${new Date(r.from).toLocaleDateString('de-DE')} – ${new Date(r.to - 1).toLocaleDateString('de-DE')}`;
+  return `<div class="trhead"><b>${rng}</b><span>${Math.round((r.to - r.from) / DAY) === 1 ? '1 Tag' : Math.round((r.to - r.from) / DAY) + ' Tage'} · je ${{ day: 'Tag', week: 'Woche', month: 'Monat' }[trBuckets(r.from, r.to).unit]}</span></div>
+    <div id="trc" class="trc">${trChart(d)}</div><div id="trtip">${trTip()}</div>
+    <div class="kpis">${tile(n.toLocaleString('de-DE'), 'Lücken')}${tile(diff == null ? '–' : (diff > 0 ? '+' : '') + diff + ' %', 'ggü. Vorzeitraum', diff > 15 ? 'up' : diff < -15 ? 'down' : '')}${tile(Math.round(n / weeks).toLocaleString('de-DE'), 'pro Woche')}${tile(l1, 'Sofort handeln', 'l1')}${tile(xp, 'mit Angriffscode')}${tile(d.br.length, 'Datenlecks' + (pwn ? ` · ${pwn >= 1e6 ? (pwn / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' Mio.' : pwn.toLocaleString('de-DE')} Konten` : ''))}</div>
+    <div class="trgrid">
+      ${mineP.length ? `<section class="box"><h2>Deine Produkte</h2>${hbars(mineP.slice(0, 8), n)}</section>` : ''}
+      <section class="box"><h2>Hersteller mit den meisten Lücken</h2>${hbars(vend.slice(0, 8), n)}</section>
+      <section class="box"><h2>Was Angreifer damit tun können</h2>${hbars(kinds.slice(0, 8), n)}</section>
+      <section class="box"><h2>Veröffentlicht nach Wochentag</h2>${hbars(['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((l, i) => [l, wd[i], i === 1 ? 'var(--l2)' : '']), n)}<p class="note">Dienstags veröffentlichen u. a. Microsoft, SAP und Adobe ihre Updates („Patchday“).</p></section>
+    </div>`;
+}
+function viewTrend() {
+  if (!state.breaches) loadBreaches();
+  state.tr ??= trClamp(dayStart(Date.now()) + DAY - 90 * DAY, dayStart(Date.now()) + DAY);
+  const r = state.tr, span = Math.round((r.to - r.from) / DAY);
+  const rb = (d, l) => `<button class="chip" data-act="trRange" data-v="${d}" aria-pressed="${span === d && r.to === trBounds().max}">${l}</button>`;
+  const ch = (act, v, l, on) => `<button class="chip" data-act="${act}" data-v="${v}" aria-pressed="${on}">${l}</button>`;
+  return `<div class="trhint">${hint('trend', 'Zoome mit zwei Fingern in die Zeitachse, verschiebe mit einem Finger. Quer gehalten wird das Diagramm größer.')}</div>
+    <div class="trctl"><div class="chips">${rb(1, 'Heute')}${rb(7, '7 T')}${rb(30, '30 T')}${rb(90, '90 T')}${rb(365, '12 M')}</div>
+    <div class="chips">${ch('trMine', 0, 'Alle', !state.trMine)}${ch('trMine', 1, 'Meine Auswahl', state.trMine)}<span class="chipsep"></span>${Object.entries(TR_SERIES).map(([k, s]) => ch('trBy', k, s.label, state.trBy === k)).join('')}</div></div>
+    <div id="trBody">${trBody()}</div>`;
+}
+function trRedraw(full) {
+  const el = $('#trBody'); if (!el) return;
+  if (full) el.innerHTML = trBody(); else { $('#trc').innerHTML = trChart(trData()); $('#trtip').innerHTML = trTip(); }
+}
+let trRaf = 0, trFull = 0;
+const trSchedule = full => { trFull ||= full; if (!trRaf) trRaf = requestAnimationFrame(() => { trRaf = 0; trRedraw(trFull); trFull = 0; }); };
+// Gesten: ein Finger/Maus verschiebt, zwei Finger zoomen, Mausrad zoomt
+const trPtr = new Map(); let trG = null;
+const trTimeAt = clientX => { const svg = $('#trsvg'); if (!svg) return null; const b = svg.getBoundingClientRect(), pl = 34, pr = 6; return state.tr.from + Math.min(1, Math.max(0, (clientX - b.left - pl) / (b.width - pl - pr))) * (state.tr.to - state.tr.from); };
+document.addEventListener('pointerdown', e => {
+  if (tab !== 'trend' || !e.target.closest('#trc')) return;
+  trPtr.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const w = $('#trsvg').getBoundingClientRect().width - 40;
+  trG = { r0: { ...state.tr }, pts: new Map([...trPtr].map(([k, v]) => [k, { ...v }])), w, moved: false };
+});
+addEventListener('pointermove', e => {
+  if (!trG || !trPtr.has(e.pointerId)) return;
+  trPtr.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const p = [...trPtr.values()], p0 = [...trG.pts.values()], span0 = trG.r0.to - trG.r0.from;
+  if (p.length >= 2 && p0.length >= 2) {
+    const d0 = Math.abs(p0[0].x - p0[1].x) || 1, d1 = Math.abs(p[0].x - p[1].x) || 1;
+    const c0 = (p0[0].x + p0[1].x) / 2, c1 = (p[0].x + p[1].x) / 2;
+    const span = span0 * d0 / d1, frac = (c0 - $('#trsvg').getBoundingClientRect().left - 34) / trG.w;
+    const anchor = trG.r0.from + frac * span0;
+    const from = anchor - frac * span - (c1 - c0) / trG.w * span;
+    state.tr = trClamp(from, from + span); trG.moved = true; state.trSel = null; trSchedule(false);
+  } else if (p.length === 1) {
+    const dx = p[0].x - p0[0].x, dy = p[0].y - p0[0].y;
+    if (!trG.moved && Math.abs(dx) < 8) return;
+    if (!trG.moved && Math.abs(dy) > Math.abs(dx)) { trG = null; return; } // vertikal: Seite scrollen
+    trG.moved = true; state.trSel = null;
+    const from = trG.r0.from - dx / trG.w * span0;
+    state.tr = trClamp(from, from + span0); trSchedule(false);
+  }
+}, { passive: true });
+const trEnd = e => {
+  if (!trPtr.has(e.pointerId)) return;
+  trPtr.delete(e.pointerId);
+  if (trG && !trG.moved && e.type === 'pointerup') { const bi = e.target.closest?.('[data-bi]')?.dataset.bi; state.trSel = bi == null || +bi === state.trSel ? null : +bi; trSchedule(false); }
+  else if (trG?.moved && !trPtr.size) trSchedule(true);
+  trG = trPtr.size ? { r0: { ...state.tr }, pts: new Map([...trPtr].map(([k, v]) => [k, { ...v }])), w: trG?.w ?? 300, moved: true } : null;
+};
+addEventListener('pointerup', trEnd); addEventListener('pointercancel', trEnd);
+document.addEventListener('wheel', e => {
+  if (tab !== 'trend' || !e.target.closest('#trc')) return;
+  e.preventDefault();
+  const at = trTimeAt(e.clientX), f = Math.exp(e.deltaY * 0.002), r = state.tr;
+  const from = at - (at - r.from) * f, to = at + (r.to - at) * f;
+  state.tr = trClamp(from, to); state.trSel = null; trSchedule(true);
+}, { passive: false });
+addEventListener('resize', () => { if (tab === 'trend') trSchedule(true); });
+
 // ---- Routing & Ereignisse -------------------------------------------------------
 const tabKey = t => (t === 'apps' || t === 'acc' ? 'mine' : t);
 const segBar = () => `<nav class="seg" aria-label="Meins"><a href="#apps" class="${tab === 'apps' ? 'on' : ''}">Geräte &amp; Apps${state.sel.size + state.kw.length ? ` <b>${state.sel.size + state.kw.length}</b>` : ''}</a><a href="#acc" class="${tab === 'acc' ? 'on' : ''}">Konten${state.acc.size ? ` <b>${state.acc.size}</b>` : ''}</a></nav>`;
-const VIEWS = { home: viewHome, all: viewAll, apps: () => segBar() + viewApps(), acc: () => segBar() + viewAcc(), info: viewInfo };
+const VIEWS = { home: viewHome, all: viewAll, apps: () => segBar() + viewApps(), acc: () => segBar() + viewAcc(), info: viewInfo, trend: viewTrend };
 let tab = 'home', sheetReturn = 0;
 function render() {
   $('#view').innerHTML = VIEWS[tab]();
@@ -909,6 +1077,9 @@ document.addEventListener('click', e => {
   if (act === 'allMore') state.all.limit += 40;
   if (act === 'all') { state.all[b.dataset.k] = +b.dataset.v; state.all.limit = 40; }
   if (act === 'ctx') state.appsCtx = b.dataset.v;
+  if (act === 'trRange') { const max = trBounds().max; state.tr = trClamp(max - +b.dataset.v * DAY, max); state.trSel = null; }
+  if (act === 'trMine') { state.trMine = !!+b.dataset.v; store.set('trMine', state.trMine); }
+  if (act === 'trBy') { state.trBy = b.dataset.v; store.set('trBy', state.trBy); state.trSel = null; }
   if (act === 'verOpen') { e.preventDefault(); state.verOpen = state.verOpen === b.dataset.pid ? null : b.dataset.pid; const y = scrollY; render(); scrollTo(0, y); $(`[data-ver="${b.dataset.pid}"]`)?.focus(); return; }
   if (act === 'kwDel') { state.kw.splice(+b.dataset.i, 1); saveSel(); }
   render();
