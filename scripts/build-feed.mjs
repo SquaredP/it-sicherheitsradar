@@ -404,6 +404,7 @@ try {
 // c) CSAF: Siemens, CISA ICS, NCSC-NL – nur Kennung, Einstufung, Link
 async function csafSource(name, metaUrl, opt = {}) {
   const st = S(name); let n = 0;
+  if (st.since) st.since = String(st.since).replace(/["\s]/g, '');
   const since = st.since ?? yearAgo.toISOString();
   let newest = since;
   let meta;
