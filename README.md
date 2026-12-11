@@ -71,6 +71,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | [Google Cloud Security Bulletins](https://docs.cloud.google.com/support/bulletins) (Atom) | keine Lizenz veröffentlicht | nur Kennung, Dienst, Einstufung, „keine Aktion nötig“, Link |
 | [Synology Security Advisory](https://www.synology.com/de-de/security/advisory) (RSS) | keine Lizenz veröffentlicht | nur Kennung, CVE, Einstufung, Link |
 | [Ubiquiti/UniFi Security Advisory Bulletins](https://community.ui.com/releases?security-updates) (RSS) | © Ubiquiti, alle Rechte vorbehalten | nur Kennung, CVE, Einstufung, Link |
+| [Nabu Casa Status](https://status.nabucasa.com/) (RSS) | keine Lizenz veröffentlicht | nur Störungen mit Sicherheitsbezug: Titel, Datum, Link → Home Assistant |
 | [Kubernetes Official CVE Feed](https://kubernetes.io/docs/reference/issues-security/official-cve-feed/) (JSON) | CC BY 4.0 | CVE, CVSS, Kurzbeschreibung, Link |
 | [Wordfence Intelligence](https://www.wordfence.com/threat-intel/) (API v3) | kostenlos auch kommerziell, Quellenangabe Wordfence und MITRE | WordPress-Kern, kritische Plugins/Themes; braucht Secret `WORDFENCE_TOKEN` |
 | [Ubuntu Security Notices](https://ubuntu.com/security/notices) | CC BY-SA 4.0 | nur Kennung, Paketname, Link |

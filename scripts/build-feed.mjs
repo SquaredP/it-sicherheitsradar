@@ -77,7 +77,7 @@ for (const v of kev.vulnerabilities) {
 // ---- 2) Neue kritische CVEs --------------------------------------------------
 // Aufbewahrung: alle Quellen 365 Tage, Älteres fällt weg
 const keepFrom = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
-for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android', 'chrome', 'aws', 'gcp', 'syno', 'ui', 'k8s', 'wf'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) {
+for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android', 'chrome', 'aws', 'gcp', 'syno', 'ui', 'k8s', 'wf', 'nabu'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) {
   if (i.src === 'aws' || i.src === 'gcp') i.title = i.title.replace(/^(CVE-\d{4}-\d+(\s*(,|and)\s*CVE-\d{4}-\d+)*)\s*[-–:]\s*/i, '').replace(/^\s*Description\s+/, '');
   items.set(i.id, i);
 }
@@ -915,6 +915,23 @@ for (const [name, url, vendor, product, pid] of [
     stat[name] = `${n} Verweise, ${created} eigene Meldungen`;
   } catch (e) { stat[name] = 'Fehler: ' + e.message; }
 }
+
+// t2) Nabu Casa (Home Assistant Cloud/Link): Störungsmeldungen mit Sicherheitsbezug
+try {
+  let n = 0;
+  for (const it of rssItems(await getText('https://status.nabucasa.com/history.rss', UAH))) {
+    const d = isoOf(it.date); if (!d || d < ago) continue;
+    const text = `${it.title} ${it.desc}`;
+    if (!/vulnerab|security|sicherheit|exploit|compromis|credential|disconnect(ed)? (all )?(users|customers)|forced? (re-?)?log ?out|token/i.test(text)) continue;
+    const id = 'NABU-' + ((it.link.match(/incidents\/(\w+)/) ?? [, d])[1]).toUpperCase();
+    const cves = [...new Set(text.match(/CVE-\d{4}-\d+/g) ?? [])];
+    for (const cve of cves) addRef(cve, { s: 'nabucasa', id: it.title.slice(0, 90), u: it.link, d });
+    if (!items.has(id)) put({ id, src: 'nabu', level: 2, base: 2, cvss: null, date: d, vendor: 'Nabu Casa', product: 'Home Assistant Cloud', title: `Home Assistant Cloud: ${clean(it.title, 140)}`, desc: clean(strip(it.desc), 400),
+      exploited: false, ransomware: false, due: null, cwes: [], links: [it.link], aff: ['Home Assistant Cloud'], ver: [], products: ['homeassistant'] });
+    n++;
+  }
+  stat.nabucasa = `${n} Meldungen mit Sicherheitsbezug`;
+} catch (e) { stat.nabucasa = 'Fehler: ' + e.message; }
 
 // u) Kubernetes: offizieller CVE-Feed (JSON Feed, CC BY 4.0)
 try {
