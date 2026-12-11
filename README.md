@@ -8,7 +8,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 
 - **Für mich** – nur Meldungen zu den eigenen Produkten und Konten, mit Ampel und Handlungsempfehlung
 - **Drei Warnstufen**
-  1. *Sofort handeln* – wird nachweislich angegriffen (CISA KEV, VulnCheck KEV, CISA-Bewertung, ENISA EUVD oder vom Hersteller bestätigt: Microsoft, Apple, Google, Adobe, Palo Alto Networks, Fortinet)
+  1. *Sofort handeln* – wird nachweislich angegriffen (CISA KEV, VulnCheck KEV, CISA-Bewertung, ENISA EUVD oder vom Hersteller bestätigt: Microsoft, Apple, Google, Palo Alto Networks, Fortinet)
   2. *Zeitnah aktualisieren* – CVSS ≥ 9 bzw. Herstellereinstufung „kritisch“, EPSS ≥ 10 % oder öffentlicher Angriffscode
   3. *Im Blick behalten* – CVSS 7–8,9 bzw. „hoch“ (bei wichtigen Unternehmensplattformen auch mittlere Lücken)
 - **Cloud-Dienste** – Microsoft Azure, AWS und Google Cloud; Lücken, die der Anbieter selbst geschlossen hat (CVE-Tag `exclusively-hosted-service` bzw. „no customer action“), erscheinen grau als „Vom Anbieter behoben“ und nicht unter „Zu tun“
@@ -29,7 +29,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | `data/catalog.json` | Produktkatalog: Zuordnungsregeln und Update-Hinweise |
 | `scripts/build-feed.mjs` | Holt alle Quellen, ordnet zu, schreibt die Daten |
 | `scripts/bump.sh` | Versionsnummer an CSS/JS erhöhen (nach jeder Änderung an der Oberfläche) |
-| `.github/workflows/feed.yml` | Läuft etwa alle 15 Minuten (stößt sich selbst an; `FEED_CHAIN=off` stoppt das). Secret `VULNCHECK_TOKEN` (kostenloser VulnCheck-Community-Schlüssel) für VulnCheck KEV |
+| `.github/workflows/feed.yml` | Läuft etwa alle 15 Minuten (stößt sich selbst an; `FEED_CHAIN=off` stoppt das). Secrets `VULNCHECK_TOKEN` (VulnCheck KEV) und `WORDFENCE_TOKEN` (Wordfence Intelligence), beide kostenlos; ohne Secret wird die Quelle übersprungen |
 | Branch `data` | Erzeugte Daten, wird bei jedem Lauf ohne Verlauf ersetzt: `feed.json` (Liste), `feed-dev.json` (Open-Source-Pakete), `d/NN.json` (Details), `breaches.json` (Datenlecks) |
 
 ## Datenquellen
@@ -58,12 +58,9 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | [Cisco](https://sec.cloudapps.cisco.com/security/center/publicationListing.x) (RSS) | keine Lizenz veröffentlicht | nur CVE, Einstufung, Link (Abruf war zeitweise gesperrt) |
 | [CISA ICS-Advisories](https://github.com/cisagov/CSAF) (CSAF) | gemeinfrei (US-Regierung) | Kennung, Titel, Einstufung, Link |
 | [NCSC-NL](https://advisories.ncsc.nl/) (CSAF) | Nutzungsbedingungen im Dokument | nur Kennung, Einstufung, Link |
-| [Adobe Security Bulletins](https://helpx.adobe.com/security.html) | keine Lizenz veröffentlicht | nur CVE, Priorität, „exploited“, Link |
 | [SAP Security Patch Day](https://support.sap.com/en/my-support/knowledge-base/security-notes-news.html) | keine Lizenz veröffentlicht | nur CVE, Priorität („Hot News“), Link |
 | [Oracle Security Alerts](https://www.oracle.com/security-alerts/) | keine Lizenz veröffentlicht | nur CVE → Patch-Update, Link |
 | [Samsung Mobile Security](https://security.samsungmobile.com/) | keine Lizenz veröffentlicht | nur CVE → Monatsupdate, Link |
-| [FRITZ! (AVM)](https://fritz.com/pages/sicherheitsinformationen-zu-updates) | keine Lizenz veröffentlicht | FRITZ!OS-Version, Datum, Link |
-| Juniper, Broadcom/VMware, Atlassian, GitLab (CSAF, sofern angeboten) | je Anbieter | nur Kennung, Einstufung, Link |
 | [Zero Day Initiative](https://www.zerodayinitiative.com/advisories/published/) (RSS) | © Trend Micro | nur Kennung + Link |
 | [CERT/CC Vulnerability Notes](https://kb.cert.org/vuls/) | keine Lizenz veröffentlicht | nur Kennung + Link |
 | [VulnCheck KEV](https://vulncheck.com/kev) | frei mit deutlicher Quellenangabe | „ausgenutzt“, 1× täglich; braucht das Secret `VULNCHECK_TOKEN` (ohne wird die Quelle übersprungen) |
@@ -72,6 +69,10 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | [AWS Security Bulletins](https://aws.amazon.com/security/security-bulletins/) (RSS) | keine Lizenz veröffentlicht | nur Titel/CVE, „keine Aktion nötig“, Link |
 | [Amazon Linux Security Center (ALAS)](https://alas.aws.amazon.com/) (RSS) | keine Lizenz veröffentlicht | nur Kennung, Paket, Einstufung, Link |
 | [Google Cloud Security Bulletins](https://docs.cloud.google.com/support/bulletins) (Atom) | keine Lizenz veröffentlicht | nur Kennung, Dienst, Einstufung, „keine Aktion nötig“, Link |
+| [Synology Security Advisory](https://www.synology.com/de-de/security/advisory) (RSS) | keine Lizenz veröffentlicht | nur Kennung, CVE, Einstufung, Link |
+| [Ubiquiti/UniFi Security Advisory Bulletins](https://community.ui.com/releases?security-updates) (RSS) | © Ubiquiti, alle Rechte vorbehalten | nur Kennung, CVE, Einstufung, Link |
+| [Kubernetes Official CVE Feed](https://kubernetes.io/docs/reference/issues-security/official-cve-feed/) (JSON) | CC BY 4.0 | CVE, CVSS, Kurzbeschreibung, Link |
+| [Wordfence Intelligence](https://www.wordfence.com/threat-intel/) (API v3) | kostenlos auch kommerziell, Quellenangabe Wordfence und MITRE | WordPress-Kern, kritische Plugins/Themes; braucht Secret `WORDFENCE_TOKEN` |
 | [Ubuntu Security Notices](https://ubuntu.com/security/notices) | CC BY-SA 4.0 | nur Kennung, Paketname, Link |
 | [Debian Security Tracker](https://security-tracker.debian.org/) | keine Lizenz veröffentlicht | nur Kennung, Paket, behobene Version, Link |
 | [Microsoft Security Update Guide](https://msrc.microsoft.com/update-guide) | keine Lizenz veröffentlicht | nur Fakten + Link |

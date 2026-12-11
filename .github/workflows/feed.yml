@@ -25,6 +25,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VULNCHECK_TOKEN: ${{ secrets.VULNCHECK_TOKEN }}
+          WORDFENCE_TOKEN: ${{ secrets.WORDFENCE_TOKEN }}
           DATA_DIR: out
       - name: Daten veröffentlichen (Branch data, ohne Verlauf)
         run: |

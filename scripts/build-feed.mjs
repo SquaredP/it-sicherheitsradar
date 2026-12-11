@@ -77,7 +77,7 @@ for (const v of kev.vulnerabilities) {
 // ---- 2) Neue kritische CVEs --------------------------------------------------
 // Aufbewahrung: alle Quellen 365 Tage, Älteres fällt weg
 const keepFrom = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
-for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android', 'chrome', 'avm', 'aws', 'gcp'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) {
+for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android', 'chrome', 'aws', 'gcp', 'syno', 'ui', 'k8s', 'wf'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) {
   if (i.src === 'aws' || i.src === 'gcp') i.title = i.title.replace(/^(CVE-\d{4}-\d+(\s*(,|and)\s*CVE-\d{4}-\d+)*)\s*[-–:]\s*/i, '').replace(/^\s*Description\s+/, '');
   items.set(i.id, i);
 }
@@ -833,27 +833,6 @@ const UAH = { headers: { 'User-Agent': 'Mozilla/5.0 (IT-Sicherheitsradar; +https
 const ago = yearAgo.toISOString().slice(0, 10), todayIso = now.toISOString().slice(0, 10);
 const PRIO = t => /hot news|critical|kritisch|priority 1/i.test(t) ? 'kritisch' : /\bhigh\b|hoch|priority 2/i.test(t) ? 'hoch' : /medium|moderate|mittel|priority 3/i.test(t) ? 'mittel' : '';
 
-// p) Adobe Security Bulletins: Priorität, „exploited in the wild“ (1× täglich, nur neue Bulletins)
-try {
-  const st = S('adobe'); st.seen ??= {}; let n = 0, ex = 0;
-  const list = await getText('https://helpx.adobe.com/security/security-bulletin.html', UAH);
-  const links = [...new Set([...list.matchAll(/href="((?:https:\/\/helpx\.adobe\.com)?\/security\/products\/[^"]+?\/(apsb\d{2}-\d{2,3})\.html)"/gi)].map(m => m[1] + '|' + m[2].toUpperCase()))];
-  for (const l of links) {
-    if (!timeLeft()) break;
-    const [path, id] = l.split('|'); if (st.seen[id]) continue;
-    const u = path.startsWith('http') ? path : 'https://helpx.adobe.com' + path;
-    const txt = strip(await getText(u, UAH));
-    const d = isoOf((txt.match(/(?:Date Published|Published)\s*:?\s*([A-Z][a-z]+ \d{1,2},? \d{4})/) ?? [])[1] ?? '') || todayIso;
-    st.seen[id] = d; if (d < ago) continue;
-    const prio = (txt.match(/Priority\s*(\d)/i) ?? [])[1];
-    const exp = /aware of (?:a |reports? )?(?:that )?CVE-\d{4}-\d+[^.]{0,80}exploited|exploited in the wild|limited attacks/i.test(txt);
-    for (const cve of new Set(txt.match(/CVE-\d{4}-\d+/g) ?? [])) { addRef(cve, { s: 'adobe', id, u, sev: prio === '1' ? 'kritisch' : prio === '2' ? 'hoch' : prio ? 'mittel' : '', ex: exp || undefined, d }); if (exp) forceCves.add(cve); }
-    n++; if (exp) ex++;
-  }
-  for (const [k, d] of Object.entries(st.seen)) if (d < ago) delete st.seen[k];
-  stat.adobe = `${n} Bulletins, ${ex} mit Angriffen`;
-} catch (e) { stat.adobe = 'Fehler: ' + e.message; }
-
 // q) SAP Security Patch Day: monatliche Übersicht mit „Hot News“
 try {
   const st = S('sap'); st.seen ??= {}; let n = 0;
@@ -907,32 +886,80 @@ try {
   } else stat.samsung = 'heute schon geladen';
 } catch (e) { stat.samsung = 'Fehler: ' + e.message; }
 
-// t) FRITZ! (AVM): Sicherheitsinformationen zu FRITZ!OS-Updates -> eigene Meldung für FRITZ!Box
-try {
-  const html = await getText('https://fritz.com/pages/sicherheitsinformationen-zu-updates', UAH).catch(() => getText('https://fritz.com/en/pages/security-information-about-updates', UAH));
-  const txt = strip(html); let created = 0;
-  for (const m of txt.matchAll(/(\d{2})[./](\d{2})[./](\d{4})[^]{0,200}?FRITZ!OS\s*(\d+\.\d+)/g)) {
-    const d = `${m[3]}-${m[2]}-${m[1]}`; if (d < ago || d > todayIso) continue;
-    const id = `FRITZOS-${m[4]}`; if (items.has(id)) continue;
-    const it = { id, src: 'avm', level: 3, base: 3, cvss: null, date: d, vendor: 'AVM', product: 'FRITZ!Box', title: `FRITZ!OS ${m[4]}: Sicherheitsverbesserungen`, desc: '',
-      exploited: false, ransomware: false, due: null, cwes: [], links: ['https://fritz.com/pages/sicherheitsinformationen-zu-updates'], aff: ['FRITZ!Box'], ver: [['FRITZ!OS', '', '<', m[4]]] };
-    it.products = matchItem(it); if (!it.products.length) it.products = ['fritzbox'];
-    put(it); created++;
-  }
-  stat.avm = `${created} neu`;
-} catch (e) { stat.avm = 'Fehler: ' + e.message; }
-
-// u) Weitere Hersteller über die CSAF-Suche (falls angeboten): Juniper, Broadcom/VMware, Atlassian, GitLab
-for (const dom of ['juniper.net', 'broadcom.com', 'atlassian.com', 'gitlab.com']) {
-  const name = 'csaf-' + dom.split('.')[0];
-  if (!timeLeft()) break;
-  let found = null;
-  for (const u of [`https://${dom}/.well-known/csaf/provider-metadata.json`, `https://www.${dom}/.well-known/csaf/provider-metadata.json`, `https://csaf.data.security.${dom}/.well-known/csaf/provider-metadata.json`]) {
-    try { const r = await fetch(u, { signal: AbortSignal.timeout(15000) }); if (r.ok && /json/.test(r.headers.get('content-type') ?? '')) { found = u; break; } } catch { /* */ }
-  }
-  if (!found) { stat[name] = 'kein CSAF-Angebot'; continue; }
-  try { stat[name] = await csafSource(name, found); } catch (e) { stat[name] = 'Fehler: ' + e.message; }
+// t) Heimnetz: Synology (RSS) und Ubiquiti/UniFi (RSS) – nur Kennung, CVE, Link
+for (const [name, url, vendor, product, pid] of [
+  ['synology', 'https://www.synology.com/api/rssfeed/security/de-de', 'Synology', 'Synology', 'synology'],
+  ['ubiquiti', 'https://community.ui.com/rss/releases/Security/f3f45fa2-1784-4594-b48d-28baf317b208', 'Ubiquiti', 'UniFi / Ubiquiti', 'unifi'],
+]) {
+  try {
+    let n = 0, created = 0;
+    for (const it of rssItems(await getText(url, UAH))) {
+      const d = isoOf(it.date); if (!d || d < ago) continue;
+      const text = `${it.title} ${it.desc}`;
+      if (/none of synology's products are affected|not affected/i.test(text)) continue;
+      const id = (it.title.match(/Synology-SA-\d+:\d+|Security Advisory Bulletin \d+/i) ?? [it.title.slice(0, 60)])[0];
+      const cves = [...new Set(text.match(/CVE-\d{4}-\d+/g) ?? [])];
+      const sev = PRIO(text);
+      for (const cve of cves) { addRef(cve, { s: name, id, u: it.link, sev, d }); n++; }
+      // Ohne bekannte Meldung (z. B. CVE noch nicht veröffentlicht): eigener Eintrag
+      if (!cves.some(c => items.has(c))) {
+        const iid = cves[0] ?? id.replace(/\s+/g, '-').toUpperCase();
+        if (!items.has(iid)) {
+          const lv = sev === 'kritisch' ? 2 : 3;
+          const x = { id: iid, src: name === 'synology' ? 'syno' : 'ui', level: lv, base: lv, cvss: null, date: d, vendor, product, title: `${product}: ${clean(it.title.replace(/^Synology-SA-\d+:\d+\s*/, '').replace(/^Security Advisory Bulletin \d+\s*/i, 'Sicherheitsupdate'), 140)}`, desc: '',
+            exploited: false, ransomware: false, due: null, cwes: [], links: [it.link], aff: [product], ver: [], products: [pid] };
+          put(x); created++;
+        }
+      }
+    }
+    stat[name] = `${n} Verweise, ${created} eigene Meldungen`;
+  } catch (e) { stat[name] = 'Fehler: ' + e.message; }
 }
+
+// u) Kubernetes: offizieller CVE-Feed (JSON Feed, CC BY 4.0)
+try {
+  const j = await getJson('https://kubernetes.io/docs/reference/issues-security/official-cve-feed/index.json', 2);
+  let n = 0, created = 0;
+  for (const x of j.items ?? []) {
+    const cve = (String(x.id ?? '') + ' ' + (x.title ?? '')).match(/CVE-\d{4}-\d+/)?.[0]; if (!cve) continue;
+    const d = String(x.date_published ?? '').slice(0, 10); if (!d || d < ago) continue;
+    const m = String(x.content_text ?? '').match(/CVSS Rating:\s*([A-Za-z]+)\s*\(([\d.]+)\)/);
+    const score = m ? +m[2] : null;
+    addRef(cve, { s: 'k8s', id: cve, u: x.url, sev: sevDe((m?.[1] ?? '').toLowerCase()), d }); n++;
+    if (!items.has(cve) && score >= 7) {
+      put({ id: cve, src: 'k8s', level: score >= 9 ? 2 : 3, base: score >= 9 ? 2 : 3, cvss: score, date: d, vendor: 'Kubernetes', product: 'Kubernetes', title: clean(x.summary ?? x.title ?? cve, 160), desc: '',
+        exploited: false, ransomware: false, due: null, cwes: [], links: [x.url], aff: ['Kubernetes'], ver: [], products: ['kubernetes'] });
+      created++;
+    }
+  }
+  stat.k8s = `${n} CVEs, ${created} neu`;
+} catch (e) { stat.k8s = 'Fehler: ' + e.message; }
+
+// u2) WordPress: Wordfence Intelligence (kostenlos, Quellenangabe Pflicht; braucht WORDFENCE_TOKEN), 1× täglich
+if (process.env.WORDFENCE_TOKEN) {
+  try {
+    const st = S('wordfence');
+    if (st.day !== todayIso) {
+      const j = JSON.parse(await getText('https://www.wordfence.com/api/intelligence/v3/vulnerabilities/production', { headers: { Authorization: `Bearer ${process.env.WORDFENCE_TOKEN}`, Accept: 'application/json' } }));
+      let n = 0, created = 0;
+      for (const v of Object.values(j)) {
+        const d = String(v.published ?? '').slice(0, 10); if (!d || d < ago || v.informational) continue;
+        const sw = v.software ?? [], core = sw.some(x => x.type === 'core'), score = v.cvss?.score ?? 0;
+        const u = v.references?.find(r => /wordfence\.com/.test(r)) ?? `https://www.wordfence.com/threat-intel/vulnerabilities/id/${v.id}`;
+        const what = sw.map(x => `${x.name}${x.type === 'plugin' ? ' (Plugin)' : x.type === 'theme' ? ' (Theme)' : ''}`).slice(0, 2).join(', ');
+        const fix = sw.flatMap(x => (x.patched_versions ?? []).map(p => `${x.name} ${p}`)).slice(0, 3);
+        if (v.cve) { addRef(v.cve, { s: 'wordfence', id: v.title?.slice(0, 90) ?? v.cve, u, fix, d }); n++; }
+        const id = v.cve ?? 'WF-' + String(v.id).slice(0, 8).toUpperCase();
+        if (!items.has(id) && (core ? score >= 7 : score >= 9)) {
+          put({ id, src: 'wf', level: score >= 9 ? 2 : 3, base: score >= 9 ? 2 : 3, cvss: score, date: d, vendor: 'WordPress', product: what || 'WordPress', title: clean(v.title ?? what, 160), desc: '',
+            exploited: false, ransomware: false, due: null, cwes: [], links: [u], aff: sw.map(x => x.name).slice(0, 5), ver: sw.flatMap(x => (x.patched_versions ?? []).slice(0, 1).map(p => [x.name, '', '<', p])).slice(0, 4), products: ['wordpress'] });
+          created++;
+        }
+      }
+      st.day = todayIso; stat.wordfence = `${n} Verweise, ${created} neu`;
+    } else stat.wordfence = 'heute schon geladen';
+  } catch (e) { stat.wordfence = 'Fehler: ' + e.message; }
+} else stat.wordfence = 'aus (kein Schlüssel)';
 
 // v) Zero Day Initiative (veröffentlichte Advisories, RSS): Verweis je CVE
 try {

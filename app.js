@@ -366,7 +366,7 @@ const POP_NAME = new Map(POPULAR);
 const SRC_OFF = new Set(store.get('srcOff', []));
 const XS_SRC = { edb: 'exploitdb', msf: 'metasploit', nuc: 'nuclei', poc: 'vulnrichment' };
 const WHY_SRC = { msrc: 'msrc', euvd: 'euvd', cisa: 'vulnrichment', apple: 'apple', chrome: 'chrome', paloalto: 'paloalto', fortinet: 'fortinet', adobe: 'adobe', vulncheck: 'vulncheck', epss: 'epss' };
-const ITEM_SRC = { kev: 'kev', ghsa: 'ghsa', moz: 'mozilla', android: 'android', chrome: 'chrome', avm: 'avm', aws: 'aws', gcp: 'gcp' };
+const ITEM_SRC = { kev: 'kev', ghsa: 'ghsa', moz: 'mozilla', android: 'android', chrome: 'chrome', aws: 'aws', gcp: 'gcp', syno: 'synology', ui: 'ubiquiti', k8s: 'k8s', wf: 'wordfence' };
 const refSrc = s => (s.startsWith('csaf-') ? 'csaf' : s);
 function applySources() {
   const all = state.allItems ?? (state.allItems = state.feed.items);
@@ -412,16 +412,17 @@ const SOURCES = [
     ['android', 'Android-Bulletins', 'https://source.android.com/docs/security/bulletin', 'CC BY 4.0 · über OSV'],
     ['samsung', 'Samsung Mobile', 'https://security.samsungmobile.com/', 'Monatsupdates · nur Fakten'],
     ['mozilla', 'Mozilla', 'https://www.mozilla.org/security/advisories/', 'Firefox, Thunderbird · MPL 2.0'],
-    ['adobe', 'Adobe', 'https://helpx.adobe.com/security.html', 'Priorität, Angriffe · nur Fakten'],
     ['sap', 'SAP Patch Day', 'https://support.sap.com/en/my-support/knowledge-base/security-notes-news.html', '„Hot News“ · nur Fakten'],
     ['oracle', 'Oracle', 'https://www.oracle.com/security-alerts/', 'Patch-Update je CVE · nur Fakten'],
-    ['avm', 'FRITZ! (AVM)', 'https://fritz.com/pages/sicherheitsinformationen-zu-updates', 'FRITZ!OS-Updates · nur Fakten'],
+    ['synology', 'Synology', 'https://www.synology.com/de-de/security/advisory', 'NAS · nur Fakten'],
+    ['ubiquiti', 'Ubiquiti / UniFi', 'https://community.ui.com/releases?security-updates', 'Netzwerk · nur Fakten'],
+    ['k8s', 'Kubernetes (offizieller CVE-Feed)', 'https://kubernetes.io/docs/reference/issues-security/official-cve-feed/', 'CC BY 4.0 · © The Kubernetes Authors'],
+    ['wordfence', 'Wordfence Intelligence', 'https://www.wordfence.com/threat-intel/', 'WordPress-Plugins und -Themes · kostenlos mit Quellenangabe'],
     ['paloalto', 'Palo Alto Networks', 'https://security.paloaltonetworks.com/', 'nur Fakten'],
     ['fortinet', 'Fortinet', 'https://www.fortiguard.com/psirt', 'nur Fakten'],
     ['ivanti', 'Ivanti', 'https://www.ivanti.com/blog/topics/security-advisory', 'nur Link'],
     ['cisco', 'Cisco', 'https://sec.cloudapps.cisco.com/security/center/publicationListing.x', 'nur Fakten'],
     ['siemens', 'Siemens ProductCERT', 'https://www.siemens.com/cert', 'nur Fakten'],
-    ['csaf', 'Weitere Hersteller (CSAF)', 'https://oasis-open.github.io/csaf-documentation/', 'Juniper, Broadcom/VMware, Atlassian, GitLab, sofern angeboten'],
     ['redhat', 'Red Hat', 'https://access.redhat.com/security/data', 'CC BY 4.0 · © Red Hat'],
     ['ubuntu', 'Ubuntu', 'https://ubuntu.com/security/notices', 'nur Fakten · CC BY-SA 4.0'],
     ['debian', 'Debian', 'https://security-tracker.debian.org/', 'nur Fakten'],
@@ -442,7 +443,7 @@ const SOURCES = [
 // Lizenzgruppe je Quelle (für die Sortierung „Nach Lizenz“)
 const SRC_LIC = { kev: 0, vulnrichment: 0, icsa: 0, nvd: 0,
   cve: 3, epss: 3, vulncheck: 3, bsi: 3,
-  exploitdb: 1, metasploit: 1, nuclei: 1, android: 1, mozilla: 1, redhat: 1, ubuntu: 1, ghsa: 1, certeu: 1, hibp: 1 };
+  exploitdb: 1, metasploit: 1, nuclei: 1, k8s: 1, wordfence: 3, android: 1, mozilla: 1, redhat: 1, ubuntu: 1, ghsa: 1, certeu: 1, hibp: 1 };
 const LIC_NAME = ['Gemeinfrei (CC0, US-Behörden)', 'Offene Lizenz (CC BY, CC BY-SA, MIT, BSD, MPL, GPL)', 'Keine Lizenz veröffentlicht – nur Fakten und Link', 'Eigene Nutzungsbedingungen'];
 function srcGroups() {
   const all = SOURCES.flatMap(([, l]) => l), az = (a, b) => a[1].localeCompare(b[1], 'de');
@@ -455,7 +456,7 @@ function sourcesBox() {
   return `<section class="box"><h2>Datenquellen</h2><p>Schalte Quellen ab, denen du nicht folgen willst. Meldungen, Einstufungen und Verweise daraus verschwinden dann – nur auf diesem Gerät.${SRC_OFF.size ? ` <b>${SRC_OFF.size} abgeschaltet.</b> <button class="linkbtn" data-act="srcAll">Alle wieder an</button>` : ''}</p>
     <div class="chips" style="margin-top:12px;padding-bottom:0">${[['thema', 'Nach Thema'], ['lizenz', 'Nach Lizenz'], ['az', 'A bis Z']].map(([v, l]) => `<button class="chip" data-act="srcSort" data-v="${v}" aria-pressed="${state.srcSort === v}">${l}</button>`).join('')}</div></section>
     ${srcGroups().map(([g, list]) => `<details class="grp" data-grp="src-${g}"${state.grpOpen.has('src-' + g) ? ' open' : ''}><summary><h3>${g}</h3><span class="cnt0">${list.filter(x => !x[4] && SRC_OFF.has(x[0])).length ? `${list.filter(x => !x[4] && SRC_OFF.has(x[0])).length} aus` : list.length}</span></summary>${list.map(row).join('')}</details>`).join('')}
-    <p class="note">CVE® ist eine Marke der MITRE Corporation. Keine Billigung durch CISA, DHS, NVD oder die genannten Stellen. Datenlecks: Have I Been Pwned (CC BY 4.0). Ausgenutzte Lücken zusätzlich nach VulnCheck KEV.</p>`;
+    <p class="note">CVE® ist eine Marke der MITRE Corporation. Keine Billigung durch CISA, DHS, NVD oder die genannten Stellen. Datenlecks: Have I Been Pwned (CC BY 4.0). Ausgenutzte Lücken zusätzlich nach VulnCheck KEV. WordPress-Daten: Copyright Defiant, Inc. (Wordfence Intelligence); enthält CVE-Daten © MITRE.</p>`;
 }
 const DC = { 'Email addresses': 'E-Mail-Adressen', Passwords: 'Passwörter', Names: 'Namen', Usernames: 'Benutzernamen', 'Phone numbers': 'Telefonnummern', 'Physical addresses': 'Anschriften', 'Dates of birth': 'Geburtsdaten', 'IP addresses': 'IP-Adressen', Genders: 'Geschlecht', 'Credit cards': 'Kreditkartendaten', 'Partial credit card data': 'Teile von Kreditkartendaten', 'Bank account numbers': 'Kontonummern', 'Password hints': 'Passwort-Hinweise', 'Security questions and answers': 'Sicherheitsfragen', 'Geographic locations': 'Standorte', 'Job titles': 'Berufsbezeichnungen', Employers: 'Arbeitgeber', 'Social media profiles': 'Social-Media-Profile', 'Website activity': 'Aktivitäten auf der Website', Purchases: 'Einkäufe', 'Device information': 'Geräteinformationen', 'Government issued IDs': 'Ausweisdaten', 'Auth tokens': 'Anmelde-Tokens', 'Private messages': 'Private Nachrichten', 'Spoken languages': 'Sprachen', 'Time zones': 'Zeitzonen', 'Avatars': 'Profilbilder', 'Salutations': 'Anreden', 'Account balances': 'Kontostände', 'Income levels': 'Einkommen', 'Payment histories': 'Zahlungsverläufe', 'Browser user agent details': 'Browser-Angaben', 'Social security numbers': 'Sozialversicherungsnummern', 'Marital statuses': 'Familienstand', 'Nationalities': 'Staatsangehörigkeit', 'Education levels': 'Bildungsabschluss', 'Forum posts': 'Forenbeiträge', 'Customer interactions': 'Kundenkontakte', 'Support tickets': 'Support-Anfragen', 'Chat logs': 'Chatverläufe', 'Licence plates': 'Kennzeichen', 'Vehicle details': 'Fahrzeugdaten', 'Health insurance information': 'Krankenversicherungsdaten', 'Email messages': 'E-Mails', 'Historical passwords': 'Frühere Passwörter', 'Usernames ': 'Benutzernamen' };
 const dcDe = c => DC[c] ?? c;
@@ -654,6 +655,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '2.3', d: '2026-12-11', n: ['Neue Quellen: Synology und Ubiquiti/UniFi (Heimnetz), offizieller Kubernetes-CVE-Feed, Wordfence für WordPress-Plugins', 'Quellen ohne Nutzen entfernt: Adobe (Hinweise nicht mehr maschinell lesbar), FRITZ! (seit 2025 keine Hinweise), CSAF-Suche ohne Treffer'] },
   { v: '2.2', d: '2026-12-09', n: ['Cloud-Dienste: neue Kategorie mit Microsoft Azure, Amazon Web Services (AWS) und Google Cloud; Entra ID & Active Directory jetzt separat', 'Neue Quellen: AWS Security Bulletins, Amazon Linux und Google Cloud Security Bulletins', '„Vom Anbieter behoben“: Cloud-Lücken, bei denen du nichts tun musst, erscheinen grau und nicht mehr unter „Zu tun“'] },
   { v: '2.1', d: '2026-12-09', n: ['VulnCheck KEV aktiv: rund 350 weitere ausgenutzte Lücken stehen unter „Sofort handeln“', 'Betrugswarnungen lassen sich zu „Meins“ hinzufügen – einzeln, über die Marke oder alle auf einmal (auch unter Meins → Konten)', 'Einheitliche Abstände auf allen Seiten', 'Info → Datenquellen: Sortierung direkt im Kasten'] },
   { v: '2.0', d: '2026-12-09', n: ['Betrugswarnungen: Phishing-Radar der Verbraucherzentrale und Watchlist Internet – in „Für mich“, wenn es um deine Konten geht, und unter „Lücken“ (Art „Betrug“)', 'Konten: Banken, Paketdienste und Mobilfunk für passende Phishing-Warnungen', 'Neue Quellen: Adobe, SAP, Oracle, Samsung, FRITZ!, Zero Day Initiative, CERT/CC, weitere Hersteller über CSAF und optional VulnCheck KEV', 'In jeder Meldung direkt unter dem Titel: Gerät, App oder Konto mit einem Tipp zu „Meins“ hinzufügen – auch bei Datenlecks und Betrugswarnungen', 'Info → Datenquellen: jede Quelle einzeln abschaltbar, sortierbar nach Thema, Lizenz oder A bis Z (innerhalb der Gruppen alphabetisch)'] },
@@ -800,6 +802,10 @@ function refsBox(it) {
       case 'aws': return `<li><b>AWS</b>: ${esc(r.id)}${r.na ? ' · <b>keine Aktion nötig</b>' : ''}<br>${lnk(r.u, 'AWS Security Bulletin')}</li>`;
       case 'alas': return `<li><b>Amazon Linux</b>: ${esc(r.id)}${sev}${r.pk?.length ? ` · Paket ${esc(r.pk.join(', '))}` : ''}<br>${lnk(r.u, 'Amazon Linux Security Center')}</li>`;
       case 'gcp': return `<li><b>Google Cloud</b>: ${esc(r.id)}${r.pn?.length ? ` · ${esc(r.pn.join(', '))}` : ''}${sev}${r.na ? ' · <b>keine Aktion nötig</b>' : ''}<br>${lnk(r.u, 'Google Cloud Security Bulletin')}</li>`;
+      case 'synology': return `<li><b>Synology</b>: ${esc(r.id)}${sev}<br>${lnk(r.u, 'Security Advisory')}</li>`;
+      case 'ubiquiti': return `<li><b>Ubiquiti / UniFi</b>: ${esc(r.id)}${sev}<br>${lnk(r.u, 'Security Advisory Bulletin')}</li>`;
+      case 'k8s': return `<li><b>Kubernetes</b>${sev}<br>${lnk(r.u, 'Offizielle Meldung (GitHub)')}</li>`;
+      case 'wordfence': return `<li><b>Wordfence</b>: ${esc(r.id)}${r.fix?.length ? `<br>Behoben in: ${esc(r.fix.join(', '))}` : ''}<br>${lnk(r.u, 'Bei Wordfence ansehen')}</li>`;
       case 'certat': return `<li><b>CERT.at</b> (Österreich): Warnung${r.d ? ' vom ' + new Date(r.d + 'T12:00:00').toLocaleDateString('de-DE') : ''}<br>${lnk(r.u, 'Warnung lesen')}</li>`;
       default: return r.s.startsWith('csaf-') ? `<li><b>${esc(r.s.slice(5)[0].toUpperCase() + r.s.slice(6))}</b>: ${esc(r.id)}${sev}<br>${lnk(r.u, 'Hinweis des Herstellers')}</li>` : '';
     }
@@ -917,7 +923,7 @@ function detailHtml(it) {
         ${it.cwes.length ? `<dt>Art</dt><dd>${esc(it.cwes.join(', '))}</dd>` : ''}
         ${it.due ? `<dt>Frist</dt><dd>${new Date(it.due + 'T12:00:00').toLocaleDateString('de-DE')} (Vorgabe für US-Behörden)</dd>` : ''}
         ${verList(it)}
-        <dt>Quelle</dt><dd>${{ kev: 'CISA KEV-Katalog', cve: 'CVE-Programm', ghsa: 'GitHub Advisory Database (CC BY 4.0)', avm: 'FRITZ! (AVM)', aws: 'AWS Security Bulletins', gcp: 'Google Cloud Security Bulletins', moz: 'Mozilla Security Advisories (MPL 2.0)', android: 'Android-Sicherheitsbulletin (CC BY 4.0)', chrome: 'Chrome Releases (Google)' }[it.src] ?? ''}${{ msrc: ' · Angriffe von Microsoft bestätigt', euvd: ' · laut EU-Schwachstellendatenbank (ENISA) ausgenutzt', cisa: ' · laut CISA aktiv ausgenutzt', adobe: ' · Angriffe von Adobe bestätigt', vulncheck: ' · laut VulnCheck KEV ausgenutzt', apple: ' · Angriffe laut Apple möglich', chrome: ' · Angriffe von Google bestätigt', paloalto: ' · Angriffe von Palo Alto Networks bestätigt', fortinet: ' · Angriffe von Fortinet bestätigt' }[it.why] ?? ''}</dd>${it.wid ? `<dt>BSI</dt><dd>${esc(it.wid.id)}</dd>` : ''}</dl>
+        <dt>Quelle</dt><dd>${{ kev: 'CISA KEV-Katalog', cve: 'CVE-Programm', ghsa: 'GitHub Advisory Database (CC BY 4.0)', syno: 'Synology Security Advisory', ui: 'Ubiquiti Security Advisory', k8s: 'Kubernetes CVE-Feed (CC BY 4.0)', wf: 'Wordfence Intelligence', aws: 'AWS Security Bulletins', gcp: 'Google Cloud Security Bulletins', moz: 'Mozilla Security Advisories (MPL 2.0)', android: 'Android-Sicherheitsbulletin (CC BY 4.0)', chrome: 'Chrome Releases (Google)' }[it.src] ?? ''}${{ msrc: ' · Angriffe von Microsoft bestätigt', euvd: ' · laut EU-Schwachstellendatenbank (ENISA) ausgenutzt', cisa: ' · laut CISA aktiv ausgenutzt', adobe: ' · Angriffe von Adobe bestätigt', vulncheck: ' · laut VulnCheck KEV ausgenutzt', apple: ' · Angriffe laut Apple möglich', chrome: ' · Angriffe von Google bestätigt', paloalto: ' · Angriffe von Palo Alto Networks bestätigt', fortinet: ' · Angriffe von Fortinet bestätigt' }[it.why] ?? ''}</dd>${it.wid ? `<dt>BSI</dt><dd>${esc(it.wid.id)}</dd>` : ''}</dl>
       <p class="orig" lang="en">${esc(it.title)}${it.title && it.desc ? ' – ' : ''}${esc(it.desc)}</p>
       <ul class="links">${links.map(linkLi).join('')}</ul></details>
     <p class="note">Erklärung automatisch vereinfacht. Maßgeblich sind die Angaben des Herstellers.</p>
