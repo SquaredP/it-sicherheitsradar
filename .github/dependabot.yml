@@ -1,0 +1,7 @@
+# Hält die gepinnten GitHub Actions aktuell (Pull Request mit neuer Commit-Kennung)
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

@@ -675,6 +675,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '2.9', d: '2026-12-12', n: ['Sicherheit: Inhaltsrichtlinie (Content Security Policy) – die Seite darf nur noch eigene Skripte und die Statistik von Cloudflare laden und nur mit GitHub, Have I Been Pwned (Passwort-Check) und Cloudflare sprechen', 'Datenschutz: Beim Abruf von Daten wird keine Herkunftsseite (Referrer) mehr mitgeschickt', 'Workflow: verwendete GitHub Actions auf feste Versionen gepinnt, automatische Aktualisierung per Dependabot'] },
   { v: '2.8', d: '2026-12-12', n: ['Rote Zahl an „Für mich“: Anzahl offener „Sofort handeln“-Meldungen der letzten 30 Tage; als Homescreen-App auch am App-Symbol, wo das Gerät es unterstützt'] },
   { v: '2.7', d: '2026-12-12', n: ['Noch schnellerer Start: App-Dateien und Katalog kommen bei späteren Aufrufen aus dem Speicher des Geräts (Service Worker)', 'Funktioniert jetzt auch ohne Netz mit dem zuletzt geladenen Stand'] },
   { v: '2.6', d: '2026-12-12', n: ['Update installiert? In jeder Meldung, jeder Sammelmeldung und unter „Meins“ → „Version“ lassen sich alle offenen Meldungen zu einem Produkt (z. B. UniFi) auf einmal erledigen', 'Lücken: „Alle angezeigten als erledigt markieren“ mit Sicherheitsabfrage – gilt für die aktuellen Filter; angeheftete bleiben offen, rückgängig über den Hinweis', 'Schnellerer Start: Der letzte Datenstand wird im Browser zwischengespeichert und sofort angezeigt, die Aktualisierung folgt im Hintergrund; die erste Datei enthält nur noch die letzten 31 Tage'] },
@@ -906,7 +907,7 @@ function adviceHtml(it) {
   const ms = (it.refs ?? []).find(r => r.s === 'msrc' && r.kb?.length);
   if (ms) li.push(`Microsoft liefert die Korrektur mit ${ms.kb.map(k => 'KB' + esc(k)).join(', ')} – über Windows Update bzw. Microsoft Update.`);
   const kb = it.links.find(u => /support\.servicenow\.com\/kb/.test(u));
-  if (kb) li.push(`ServiceNow beschreibt betroffene Versionen und Patches im <a href="${esc(kb)}" target="_blank" rel="noopener noreferrer">Support-Artikel</a> (Anmeldung im Now Support nötig).`);
+  if (kb && /^https:\/\//.test(kb)) li.push(`ServiceNow beschreibt betroffene Versionen und Patches im <a href="${esc(kb)}" target="_blank" rel="noopener noreferrer">Support-Artikel</a> (Anmeldung im Now Support nötig).`);
   if (it.level === 1) {
     li.push('Installiere <b>jetzt</b> die neuesten Updates. Gibt es noch keins: Hinweise des Herstellers befolgen oder das Produkt vorerst nicht nutzen.');
   } else if (it.level === 2) li.push('Installiere das Update, sobald es verfügbar ist – am besten noch heute.');
@@ -1348,6 +1349,7 @@ document.addEventListener('click', e => {
   if (act === 'homeSort') { state.homeSort = b.dataset.v ?? (state.homeSort === 'date' ? 'crit' : 'date'); store.set('homeSort', state.homeSort); }
   if (act === 'expert') { state.expert = !state.expert; store.set('expert', state.expert); }
   if (act === 'hintX') { store.set('hint_' + b.dataset.h, 99); }
+  if (act === 'reload') { location.reload(); return; }
   if (act === 'stats') { store.set('noStats', statsOn()); if (statsOn()) loadStats(); else showToast('<span>Statistik abgeschaltet – wirkt ab dem nächsten Öffnen</span>', 4000); }
   if (act === 'accAdd') { state.acc.add(b.dataset.k); store.set('acc', [...state.acc]); state.accQ = ''; }
   if (act === 'accMore') state.accMore = !state.accMore;
@@ -1525,7 +1527,7 @@ async function load() {
     for (const i of state.feed.items) if (i.desc !== undefined) i._full = true; // alter Gesamt-Feed (lokal)
     state.allItems = state.feed.items; applySources();
   } catch (err) {
-    $('#view').innerHTML = `<section class="hero l2">${ALERT}<div><h1>Daten konnten nicht geladen werden</h1><p>Bitte prüfe deine Internetverbindung und versuche es erneut.</p><button class="btn" onclick="location.reload()">Erneut versuchen</button></div></section>`;
+    $('#view').innerHTML = `<section class="hero l2">${ALERT}<div><h1>Daten konnten nicht geladen werden</h1><p>Bitte prüfe deine Internetverbindung und versuche es erneut.</p><button class="btn" data-act="reload">Erneut versuchen</button></div></section>`;
     return;
   }
   state.byId = new Map(state.feed.items.map(i => [i.id, i]));

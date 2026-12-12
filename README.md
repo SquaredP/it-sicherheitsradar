@@ -23,6 +23,15 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 - **Schneller Start, auch ohne Netz** – App-Dateien per Service Worker (`sw.js`) und letzter Datenstand aus dem Browser-Speicher, Aktualisierung im Hintergrund
 - Kein Konto, keine Cookies – Auswahl und Markierungen bleiben im Browser; anonyme Statistik per Cloudflare Web Analytics (abschaltbar)
 
+
+## Sicherheit & Datenschutz
+
+- **Keine Nutzerdaten auf Servern:** Auswahl, Markierungen und Suchbegriffe bleiben im Browser (localStorage). Alle Geräte laden dieselben Dateien, daraus lässt sich nicht ablesen, wer was nutzt.
+- **Passwort-Check mit k-Anonymität:** nur die ersten 5 Zeichen des SHA-1-Werts gehen an Have I Been Pwned, mit Padding.
+- **Content Security Policy** (im `<meta>`-Tag): nur eigene Skripte plus Cloudflare-Statistik; Verbindungen nur zu GitHub, Have I Been Pwned und Cloudflare. Kein Referrer.
+- **Fremdtexte** werden immer maskiert ausgegeben, externe Links nur mit `https:` und `rel="noopener noreferrer"`.
+- **Workflow:** keine npm-Abhängigkeiten; GitHub Actions auf Commit-Kennungen gepinnt, Dependabot hält sie aktuell; API-Schlüssel nur als Repository-Secrets; Secret Scanning mit Push-Schutz ist aktiv.
+
 ## Aufbau
 
 | Teil | Aufgabe |
