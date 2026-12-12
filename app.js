@@ -675,6 +675,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '2.7', d: '2026-12-12', n: ['Noch schnellerer Start: App-Dateien und Katalog kommen bei späteren Aufrufen aus dem Speicher des Geräts (Service Worker)', 'Funktioniert jetzt auch ohne Netz mit dem zuletzt geladenen Stand'] },
   { v: '2.6', d: '2026-12-12', n: ['Update installiert? In jeder Meldung, jeder Sammelmeldung und unter „Meins“ → „Version“ lassen sich alle offenen Meldungen zu einem Produkt (z. B. UniFi) auf einmal erledigen', 'Lücken: „Alle angezeigten als erledigt markieren“ mit Sicherheitsabfrage – gilt für die aktuellen Filter; angeheftete bleiben offen, rückgängig über den Hinweis', 'Schnellerer Start: Der letzte Datenstand wird im Browser zwischengespeichert und sofort angezeigt, die Aktualisierung folgt im Hintergrund; die erste Datei enthält nur noch die letzten 31 Tage'] },
   { v: '2.5', d: '2026-12-12', n: ['Angriffe „bestätigt“ und „gemeldet“ unterschieden: Meldungen, die nur VulnCheck als angegriffen führt (rund zwei Drittel aller „Sofort handeln“-Meldungen), heißen jetzt „Angriffe gemeldet“ und tragen den Zusatz „gemeldet“; die Startseite nennt, wie viele davon noch nicht offiziell bestätigt sind', 'Desktop: Knöpfe und Links unter den Karten bündig statt mittig, Sortierung einheitlich als Link'] },
   { v: '2.4', d: '2026-12-12', n: ['Rückblick vervollständigt: Die letzten 12 Monate kommen jetzt direkt aus der vollständigen CVE-Liste (vorher fehlten viele Lücken, z. B. große Teile der Microsoft-Patchdays von September bis November)', 'Für mich: alle „Sofort handeln“-Meldungen direkt sichtbar, Zahl oben und Liste passen zusammen', 'Karten nennen den betroffenen Bestandteil, z. B. „Windows · HTTP.sys“ oder „WordPress · wpDataTables“', 'Störungen von Home Assistant Cloud mit eigener, passender Detailansicht', '„Vom Anbieter behoben“ ohne widersprüchliche Hinweise', 'Alte Datenlecks (älter als ein Jahr) als „Zeitnah“ statt „Sofort“', 'Sortierung zeigt beide Optionen, die aktive ist hervorgehoben', 'Kein Zähler mehr an „Meins“ (sah wie eine Benachrichtigung aus)', 'WordPress, Drupal, Joomla, Nextcloud und Plex in eigener Kategorie „Webseiten & selbst betriebene Dienste“', 'Handy quer: flachere Leisten, mehr Platz für Diagramme', 'Info: ältere Versionshinweise zusammengeklappt', 'Schnellerer Start: zuerst die letzten 60 Tage, ältere Meldungen im Hintergrund; automatische Aktualisierungen laden nur noch das Nötige', 'Trends: kein unsinniger Vergleich mehr, wenn der Vorzeitraum außerhalb der Daten liegt'] },
@@ -1477,12 +1478,13 @@ const RAW = 'https://raw.githubusercontent.com/SquaredP/it-sicherheitsradar/data
 const DATA_BASE = /github\.io$/.test(location.hostname) || new URLSearchParams(location.search).has('raw') ? RAW : 'data/';
 // Daten werden zusätzlich im Browser-Cache abgelegt: der nächste Start zeigt sofort den letzten Stand und aktualisiert dann im Hintergrund
 const DCACHE = 'sr-data-1';
-const getJ = async u => {
-  const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status);
-  if (self.caches) caches.open(DCACHE).then(c => c.put(u, r.clone())).catch(() => {});
+const getJ = async (u, strict) => {
+  let r; try { r = await fetch(u, { cache: 'no-cache' }); } catch (e) { const c = !strict && await cachedJ(u); if (c) return c; throw e; } // ohne Netz: letzter Stand
+  if (!r.ok) throw new Error(u + ' ' + r.status);
+  if (self.caches) { const copy = r.clone(); caches.open(DCACHE).then(c => c.put(u, copy)).catch(() => {}); }
   return r.json();
 };
-const cachedJ = async u => { try { const r = self.caches && await (await caches.open(DCACHE)).match(u); return r ? await r.json() : null; } catch { return null; } };
+var cachedJ = async u => { try { const r = self.caches && await (await caches.open(DCACHE)).match(u); return r ? await r.json() : null; } catch { return null; } };
 const shardOf = id => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return String(h % 64).padStart(2, '0'); };
 const shardCache = new Map();
 async function loadDetail(it) {
@@ -1603,7 +1605,7 @@ async function checkApp() { // neue App-Version auf GitHub Pages?
   } catch { /* offline */ }
 }
 async function checkData() {
-  const f = await getJ(DATA_BASE + 'feed.json');
+  const f = await getJ(DATA_BASE + 'feed.json', true);
   if (f.meta.generated <= state.feed.meta.generated) return -1;
   const dev = await getJ(DATA_BASE + 'feed-dev.json').catch(() => ({ items: state.allItems.filter(i => i.src === 'ghsa') }));
   const known = new Set(state.allItems.map(i => i.id));
@@ -1636,3 +1638,5 @@ function autoRefresh() {
   setInterval(setStand, 60000);
 }
 load();
+// Schneller Start bei späteren Aufrufen: App-Dateien aus dem Speicher (siehe sw.js)
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

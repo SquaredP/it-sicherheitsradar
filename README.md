@@ -20,7 +20,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 - **Datenquellen einzeln abschaltbar** (Info) – Meldungen, Einstufungen und Verweise der Quelle verschwinden, nur auf diesem Gerät; Liste sortierbar nach Thema, Lizenz oder A bis Z
 - Einrichtung in 4 Schritten mit Fortschrittsanzeige (jederzeit überspringbar); Erledigt/Anheften (Wischen, Knöpfe, Tastatur); 12 Monate Rückschau
 - **Mehrere auf einmal erledigen** – nach einem Update alle offenen Meldungen zu einem Produkt (Knopf in jeder Meldung und unter „Meins“ → „Version“) oder unter „Lücken“ alle angezeigten (mit Sicherheitsabfrage, rückgängig machbar)
-- **Schneller Start** – letzter Datenstand aus dem Browser-Cache, Aktualisierung im Hintergrund
+- **Schneller Start, auch ohne Netz** – App-Dateien per Service Worker (`sw.js`) und letzter Datenstand aus dem Browser-Speicher, Aktualisierung im Hintergrund
 - Kein Konto, keine Cookies – Auswahl und Markierungen bleiben im Browser; anonyme Statistik per Cloudflare Web Analytics (abschaltbar)
 
 ## Aufbau
@@ -28,6 +28,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | Teil | Aufgabe |
 |---|---|
 | `index.html`, `app.js`, `app.css` | Oberfläche, ohne Abhängigkeiten |
+| `sw.js` | Service Worker: App-Dateien und Katalog aus dem Speicher, Seite zuerst aus dem Netz |
 | `data/catalog.json` | Produktkatalog: Zuordnungsregeln und Update-Hinweise |
 | `scripts/build-feed.mjs` | Holt alle Quellen, ordnet zu, schreibt die Daten |
 | `scripts/bump.sh` | Versionsnummer an CSS/JS erhöhen (nach jeder Änderung an der Oberfläche) |
