@@ -675,6 +675,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '2.8', d: '2026-12-12', n: ['Rote Zahl an „Für mich“: Anzahl offener „Sofort handeln“-Meldungen der letzten 30 Tage; als Homescreen-App auch am App-Symbol, wo das Gerät es unterstützt'] },
   { v: '2.7', d: '2026-12-12', n: ['Noch schnellerer Start: App-Dateien und Katalog kommen bei späteren Aufrufen aus dem Speicher des Geräts (Service Worker)', 'Funktioniert jetzt auch ohne Netz mit dem zuletzt geladenen Stand'] },
   { v: '2.6', d: '2026-12-12', n: ['Update installiert? In jeder Meldung, jeder Sammelmeldung und unter „Meins“ → „Version“ lassen sich alle offenen Meldungen zu einem Produkt (z. B. UniFi) auf einmal erledigen', 'Lücken: „Alle angezeigten als erledigt markieren“ mit Sicherheitsabfrage – gilt für die aktuellen Filter; angeheftete bleiben offen, rückgängig über den Hinweis', 'Schnellerer Start: Der letzte Datenstand wird im Browser zwischengespeichert und sofort angezeigt, die Aktualisierung folgt im Hintergrund; die erste Datei enthält nur noch die letzten 31 Tage'] },
   { v: '2.5', d: '2026-12-12', n: ['Angriffe „bestätigt“ und „gemeldet“ unterschieden: Meldungen, die nur VulnCheck als angegriffen führt (rund zwei Drittel aller „Sofort handeln“-Meldungen), heißen jetzt „Angriffe gemeldet“ und tragen den Zusatz „gemeldet“; die Startseite nennt, wie viele davon noch nicht offiziell bestätigt sind', 'Desktop: Knöpfe und Links unter den Karten bündig statt mittig, Sortierung einheitlich als Link'] },
@@ -1323,9 +1324,14 @@ function wizFinish() {
 }
 function updBadge() {
   const t = document.querySelector('.tabs a[data-tab=home]'); if (!t || !state.feed) return;
-  const n = state.feed.items.filter(i => isMine(i) && isNew(i) && !i.na && !state.ack.has(i.id)).length + new Set(myBreaches().filter(b => bNew(b) && !state.ack.has('b:' + b.n)).map(b => b.n)).size;
+  // Anzahl offener „Sofort handeln“-Meldungen (letzte 30 Tage, nicht erledigt) – auch als Zahl am App-Symbol
+  const from = new Date(Date.now() - 30 * DAY).toISOString().slice(0, 10);
+  const n = state.feed.items.filter(i => i.level === 1 && i.date >= from && !i.na && !state.ack.has(i.id) && isMine(i) && verStatus(i) !== 'no').length
+    + new Set(myBreaches().filter(b => bLevel(b) === 1 && !state.ack.has('b:' + b.n)).map(b => b.n)).size;
   let b = t.querySelector('b'); if (!b) { b = document.createElement('b'); t.append(b); }
-  b.hidden = !n; b.textContent = n > 99 ? '99+' : n;
+  b.hidden = !n; b.textContent = n > 99 ? '99+' : n; b.className = 'urgent';
+  t.setAttribute('aria-label', n ? `Für mich, ${n} ${n === 1 ? 'Meldung' : 'Meldungen'} zum sofortigen Handeln` : 'Für mich');
+  try { n ? navigator.setAppBadge?.(n)?.catch(() => {}) : navigator.clearAppBadge?.()?.catch(() => {}); } catch { /* nicht unterstützt */ }
 }
 const saveSel = () => { store.set('sel', [...state.sel]); store.set('kw', state.kw); };
 

@@ -23,7 +23,7 @@ main{max-width:680px;margin:0 auto;padding:16px 14px 24px;outline:0}
 .tabs a{flex:1;height:var(--tab);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11.5px;color:var(--muted);text-decoration:none;position:relative}
 .tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tabs a.on{color:var(--accent);font-weight:600}
-.tabs b{position:absolute;top:8px;left:calc(50% + 8px);background:var(--accent);color:var(--card);font-size:10.5px;border-radius:9px;padding:0 5px;min-width:17px;text-align:center}
+.tabs b{position:absolute;top:8px;left:calc(50% + 8px);background:var(--accent);font-weight:800;color:var(--card);font-size:10.5px;border-radius:9px;padding:0 5px;min-width:17px;text-align:center}
 
 .hero{border-radius:var(--r);padding:18px;display:flex;gap:14px;align-items:flex-start;margin-bottom:18px;background:var(--okbg);color:var(--ink)}
 .hero svg{flex:none;width:40px;height:40px;color:var(--ok);fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -347,3 +347,5 @@ details.box>summary{cursor:pointer;font-weight:600}
 .bulkack p{margin:0 0 8px;font-size:14px;color:var(--muted)}
 .bulkack .btn{width:100%}
 .verrow .bulkack{margin-top:10px}
+
+.tabs b.urgent{background:var(--l1);color:#fff}
