@@ -947,7 +947,7 @@ function incidentHtml(it) {
   const orig = it.title.replace(/^[^:]+:\s*/, '');
   return `<button class="back" data-act="back">‹ Zurück</button>
     <div class="l-${it.level}"><div class="meta"><span class="badge">${c.badge}</span><span>${dateDe(it.date)}</span></div>
-    <h1 id="sheetTitle">${esc(c.name)}: ${it.src === 'ionoscra' ? 'Sicherheitsmeldung' : 'Sicherheitsbezug'}</h1>${tagsHtml(it)}${addMineHtml(it)}
+    <h1 id="sheetTitle">${esc(c.name)}: ${it.src === 'ionoscra' ? 'Sicherheitsmeldung' : it.src === 'stackit' ? 'Sicherheitsupdate beim Anbieter' : 'Störung mit Sicherheitsbezug'}</h1>${tagsHtml(it)}${addMineHtml(it)}
     <p class="lead">${c.who} meldet ${c.kind}${it.src === 'ionoscra' ? '.' : `: <i lang="en">„${esc(orig)}“</i>`}</p>
     <section class="box act"><h2>Was soll ich tun?</h2><ul><li>Lies die Meldung auf der ${lnk(it.links[0], c.page)}.</li>${c.todo.map(t => `<li>${t}</li>`).join('')}</ul></section>
     ${it.desc ? `<details class="box"><summary>Originaltext</summary><p>${esc(it.desc)}</p></details>` : ''}
