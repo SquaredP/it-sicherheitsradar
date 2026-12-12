@@ -977,7 +977,7 @@ try {
 // t4) IONOS Cloud: Schwachstellenregister (Markdown-Fassung der Doku) – nur Fakten und Link
 try {
   const md = await getText('https://docs.ionos.com/cloud/security-safeguards/vulnerability-register.md', UAH);
-  const st = S('ionos'); st.first ??= {};
+  const st = S('ionos'); if (st.v !== 2) { st.first = {}; st.v = 2; }
   let n = 0, created = 0;
   for (const line of md.split('\n')) {
     if (!/^\s*\|/.test(line) || !line.includes('](')) continue;
@@ -998,7 +998,9 @@ try {
     let d = dm ? new Date(dm[1] + ' 12:00 UTC').toISOString().slice(0, 10)
       : yr && mo >= 0 ? `${yr}-${String(mo + 1).padStart(2, '0')}-01`
       : yr && yr < thisYr ? `${yr}-01-01`
-      : (st.first[key] ??= new Date(now).toISOString().slice(0, 10));
+      : (st.first[key] ??= await (async () => { // Datum aus der Detailseite („On October 21, 2026, …“)
+          try { const m = (await getText(u + '.md', UAH)).match(/\b((?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, 20\d\d)/); if (m) return new Date(m[1] + ' 12:00 UTC').toISOString().slice(0, 10); } catch { /* egal */ }
+          return new Date(now).toISOString().slice(0, 10); })());
     if (yr && d.slice(0, 4) < yr) d = `${yr}-01-01`;
     if (d < ago) continue;
     n++;
