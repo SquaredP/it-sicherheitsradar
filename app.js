@@ -221,8 +221,8 @@ function simpleCard(e) {
     const it = e.it; its = [it]; key = it.id; ids = [key]; href = '#d=' + encodeURIComponent(key); lv = it.level;
     icon = catIcon(myProducts(it)[0] ?? it.products[0]); const name = shortName(it);
     const comp = compOf(it, name);
-    title = it.src === 'nabu' ? 'Home Assistant Cloud: Störung (Sicherheit)' : `${comp ? `${name} · ${comp}` : name}: ${lv === 1 ? (reported(it) ? 'Angriffe gemeldet' : 'wird angegriffen') : lv === 2 ? 'kritische Lücke' : 'Sicherheitslücke'}`;
-    todo = it.src === 'nabu' ? 'Statusseite lesen' : it.na ? 'Vom Anbieter behoben – nichts zu tun' : doWhat(lv, name); fresh = isNew(it); if (it.na) e.na = true;
+    title = INCIDENT[it.src] ? `${INCIDENT[it.src].name}: ${it.src === 'ionoscra' ? 'Sicherheitsmeldung' : it.src === 'nabu' ? 'Störung (Sicherheit)' : 'Sicherheitsupdate'}` : `${comp ? `${name} · ${comp}` : name}: ${lv === 1 ? (reported(it) ? 'Angriffe gemeldet' : 'wird angegriffen') : lv === 2 ? 'kritische Lücke' : 'Sicherheitslücke'}`;
+    todo = it.src === 'nabu' ? 'Statusseite lesen' : it.src === 'ionoscra' ? 'Meldung lesen und Hinweise befolgen' : it.na ? 'Vom Anbieter behoben – nichts zu tun' : doWhat(lv, name); fresh = isNew(it); if (it.na) e.na = true;
   }
   return `<a class="card s l-${lv}${e.na ? ' na' : ''}${allIn(state.pin, ids) ? ' pinned' : ''}${allIn(state.ack, ids) ? ' done' : ''}" data-key="${esc(key)}" href="${href}">${cact(key, ids)}
     <span class="ic">${svg(icon)}</span><span class="tx"><span class="t1">${esc(title)}${flags(its, fresh)}</span><span class="t2">${esc(todo)} · ${e.t === 'breach' ? (daysAgo(e.b.ad) <= 60 ? 'bekannt ' + dateDe(e.b.ad) : 'Leck von ' + e.b.bd.slice(0, 4)) : dateDe(e.date ?? its[0]?.date)}</span></span></a>`;
@@ -382,7 +382,7 @@ const POP_NAME = new Map(POPULAR);
 const SRC_OFF = new Set(store.get('srcOff', []));
 const XS_SRC = { edb: 'exploitdb', msf: 'metasploit', nuc: 'nuclei', poc: 'vulnrichment' };
 const WHY_SRC = { msrc: 'msrc', euvd: 'euvd', cisa: 'vulnrichment', apple: 'apple', chrome: 'chrome', paloalto: 'paloalto', fortinet: 'fortinet', adobe: 'adobe', vulncheck: 'vulncheck', epss: 'epss' };
-const ITEM_SRC = { kev: 'kev', ghsa: 'ghsa', moz: 'mozilla', android: 'android', chrome: 'chrome', aws: 'aws', gcp: 'gcp', syno: 'synology', ui: 'ubiquiti', k8s: 'k8s', wf: 'wordfence', nabu: 'nabucasa' };
+const ITEM_SRC = { kev: 'kev', ghsa: 'ghsa', moz: 'mozilla', android: 'android', chrome: 'chrome', aws: 'aws', gcp: 'gcp', syno: 'synology', ui: 'ubiquiti', k8s: 'k8s', wf: 'wordfence', stackit: 'stackit', ionos: 'ionos', ionoscra: 'ionos', nabu: 'nabucasa' };
 const refSrc = s => (s.startsWith('csaf-') ? 'csaf' : s);
 function applySources() {
   const all = state.allItems ?? (state.allItems = state.feed.items);
@@ -433,6 +433,8 @@ const SOURCES = [
     ['synology', 'Synology', 'https://www.synology.com/de-de/security/advisory', 'NAS · nur Fakten'],
     ['ubiquiti', 'Ubiquiti / UniFi', 'https://community.ui.com/releases?security-updates', 'Netzwerk · nur Fakten'],
     ['nabucasa', 'Nabu Casa (Home Assistant Cloud)', 'https://status.nabucasa.com/', 'Störungen mit Sicherheitsbezug · nur Titel und Link'],
+    ['ionos', 'IONOS', 'https://docs.ionos.com/cloud/security-safeguards/vulnerability-register', 'Schwachstellenregister IONOS Cloud und CRA-Meldeseite · nur Fakten und Link'],
+    ['stackit', 'STACKIT', 'https://status.stackit.cloud/', 'Statusseite, nur Einträge mit Sicherheitsbezug · nur Titel und Link'],
     ['k8s', 'Kubernetes (offizieller CVE-Feed)', 'https://kubernetes.io/docs/reference/issues-security/official-cve-feed/', 'CC BY 4.0 · © The Kubernetes Authors'],
     ['wordfence', 'Wordfence Intelligence', 'https://www.wordfence.com/threat-intel/', 'WordPress-Plugins und -Themes · kostenlos mit Quellenangabe'],
     ['paloalto', 'Palo Alto Networks', 'https://security.paloaltonetworks.com/', 'nur Fakten'],
@@ -675,6 +677,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '3.0', d: '2026-12-12', n: ['Neue Quellen: IONOS Cloud (Schwachstellenregister), STACKIT (Statusseite, nur Einträge mit Sicherheitsbezug) und die Pflicht-Meldeseite von IONOS nach dem EU Cyber Resilience Act', 'Neu im Katalog: IONOS Cloud und STACKIT (Cloud-Dienste), IONOS für Hosting, E-Mail und Website'] },
   { v: '2.9', d: '2026-12-12', n: ['Sicherheit: Inhaltsrichtlinie (Content Security Policy) – die Seite darf nur noch eigene Skripte und die Statistik von Cloudflare laden und nur mit GitHub, Have I Been Pwned (Passwort-Check) und Cloudflare sprechen', 'Datenschutz: Beim Abruf von Daten wird keine Herkunftsseite (Referrer) mehr mitgeschickt', 'Workflow: verwendete GitHub Actions auf feste Versionen gepinnt, automatische Aktualisierung per Dependabot'] },
   { v: '2.8', d: '2026-12-12', n: ['Rote Zahl an „Für mich“: Anzahl offener „Sofort handeln“-Meldungen der letzten 30 Tage; als Homescreen-App auch am App-Symbol, wo das Gerät es unterstützt'] },
   { v: '2.7', d: '2026-12-12', n: ['Noch schnellerer Start: App-Dateien und Katalog kommen bei späteren Aufrufen aus dem Speicher des Geräts (Service Worker)', 'Funktioniert jetzt auch ohne Netz mit dem zuletzt geladenen Stand'] },
@@ -832,6 +835,8 @@ function refsBox(it) {
       case 'synology': return `<li><b>Synology</b>: ${esc(r.id)}${sev}<br>${lnk(r.u, 'Security Advisory')}</li>`;
       case 'ubiquiti': return `<li><b>Ubiquiti / UniFi</b>: ${esc(r.id)}${sev}<br>${lnk(r.u, 'Security Advisory Bulletin')}</li>`;
       case 'nabucasa': return `<li><b>Nabu Casa</b>: ${esc(r.id)}<br>${lnk(r.u, 'Statusseite')}</li>`;
+      case 'ionos': return `<li><b>IONOS Cloud</b>: ${esc(r.id)}${r.note ? `<br><small>${esc(r.note)}</small>` : ''}<br>${lnk(r.u, 'Schwachstellenregister')}</li>`;
+      case 'stackit': return `<li><b>STACKIT</b>: ${esc(r.id)}<br>${lnk(r.u, 'Statusseite')}</li>`;
       case 'k8s': return `<li><b>Kubernetes</b>${sev}<br>${lnk(r.u, 'Offizielle Meldung (GitHub)')}</li>`;
       case 'wordfence': return `<li><b>Wordfence</b>: ${esc(r.id)}${r.fix?.length ? `<br>Behoben in: ${esc(r.fix.join(', '))}` : ''}<br>${lnk(r.u, 'Bei Wordfence ansehen')}</li>`;
       case 'certat': return `<li><b>CERT.at</b> (Österreich): Warnung${r.d ? ' vom ' + new Date(r.d + 'T12:00:00').toLocaleDateString('de-DE') : ''}<br>${lnk(r.u, 'Warnung lesen')}</li>`;
@@ -929,19 +934,28 @@ function addMineHtml(it) {
   return btns.length ? `<div class="addmine"><span>Zu Meins hinzufügen:</span>${btns.join('')}</div>` : '';
 }
 const addAccHtml = keys => { const k = keys.filter(x => !state.acc.has(x)); return k.length ? `<div class="addmine"><span>Zu Meins hinzufügen:</span>${k.map(x => `<button class="btn ghost" data-act="addAcc" data-k="${esc(x)}">+ ${esc(bLabel(x))}</button>`).join('')}</div>` : ''; };
+const INCIDENT = {
+  nabu: { name: 'Home Assistant Cloud', who: 'Nabu Casa, der Anbieter von Home Assistant Cloud,', kind: 'eine Störung mit Sicherheitsbezug', badge: 'Störung mit Sicherheitsbezug', page: 'Statusseite von Nabu Casa', src: 'Nabu Casa Statusseite · nur Titel, Auszug und Link',
+    todo: ['Wird dort eine Mindestversion genannt, aktualisiere Home Assistant (Einstellungen → System → Updates). Danach funktionieren Fernzugriff und Sprachassistenten meist wieder.'] },
+  stackit: { name: 'STACKIT', who: 'STACKIT', kind: 'eine Wartung oder Störung mit Sicherheitsbezug', badge: 'Sicherheitsupdate beim Anbieter', page: 'Statusseite von STACKIT', src: 'STACKIT Statusseite · nur Titel, Auszug und Link',
+    todo: ['Meist spielt STACKIT das Update selbst ein. Prüfe, ob deine Dienste in dem genannten Zeitraum kurz nicht erreichbar sein können, und plane das ein.'] },
+  ionoscra: { name: 'IONOS', who: 'IONOS', kind: 'eine aktiv ausgenutzte Lücke oder einen schweren Sicherheitsvorfall (Pflichtmeldung nach dem EU Cyber Resilience Act)', badge: 'Pflichtmeldung', page: 'Meldeseite von IONOS', src: 'IONOS Meldeseite nach EU Cyber Resilience Act · nur Auszug und Link',
+    todo: ['Befolge die dort genannten Schutzmaßnahmen.', 'Achte auf Hinweise im IONOS-Kundenkonto und ändere im Zweifel dein Passwort.'] },
+};
 function incidentHtml(it) {
-  const orig = it.title.replace(/^Home Assistant Cloud:\s*/, '');
+  const c = INCIDENT[it.src];
+  const orig = it.title.replace(/^[^:]+:\s*/, '');
   return `<button class="back" data-act="back">‹ Zurück</button>
-    <div class="l-2"><div class="meta"><span class="badge">Störung mit Sicherheitsbezug</span><span>${dateDe(it.date)}</span></div>
-    <h1 id="sheetTitle">Home Assistant Cloud: Störung mit Sicherheitsbezug</h1>${tagsHtml(it)}${addMineHtml(it)}
-    <p class="lead">Nabu Casa, der Anbieter von Home Assistant Cloud, meldet eine Störung mit Sicherheitsbezug: <i lang="en">„${esc(orig)}“</i></p>
-    <section class="box act"><h2>Was soll ich tun?</h2><ul><li>Lies die Meldung auf der ${lnk(it.links[0], 'Statusseite von Nabu Casa')}.</li><li>Wird dort eine Mindestversion genannt, aktualisiere Home Assistant (Einstellungen → System → Updates). Danach funktionieren Fernzugriff und Sprachassistenten meist wieder.</li></ul></section>
-    ${it.desc ? `<details class="box"><summary>Originaltext (Englisch)</summary><p lang="en">${esc(it.desc)}</p></details>` : ''}
-    <p class="note">Quelle: Nabu Casa Statusseite · nur Titel, Auszug und Link</p>
+    <div class="l-${it.level}"><div class="meta"><span class="badge">${c.badge}</span><span>${dateDe(it.date)}</span></div>
+    <h1 id="sheetTitle">${esc(c.name)}: ${it.src === 'ionoscra' ? 'Sicherheitsmeldung' : 'Sicherheitsbezug'}</h1>${tagsHtml(it)}${addMineHtml(it)}
+    <p class="lead">${c.who} meldet ${c.kind}${it.src === 'ionoscra' ? '.' : `: <i lang="en">„${esc(orig)}“</i>`}</p>
+    <section class="box act"><h2>Was soll ich tun?</h2><ul><li>Lies die Meldung auf der ${lnk(it.links[0], c.page)}.</li>${c.todo.map(t => `<li>${t}</li>`).join('')}</ul></section>
+    ${it.desc ? `<details class="box"><summary>Originaltext</summary><p>${esc(it.desc)}</p></details>` : ''}
+    <p class="note">Quelle: ${c.src}</p>
     ${markBtns(it.id)}</div>`;
 }
 function detailHtml(it) {
-  if (it.src === 'nabu') return incidentHtml(it);
+  if (INCIDENT[it.src]) return incidentHtml(it);
   const mine = isMine(it);
   const links = [...(it.id.startsWith('CVE-') ? [`https://www.cve.org/CVERecord?id=${it.id}`] : []), ...it.links];
   const vs = verStatus(it);
@@ -963,7 +977,7 @@ function detailHtml(it) {
         ${it.cwes.length ? `<dt>Art</dt><dd>${esc(it.cwes.join(', '))}</dd>` : ''}
         ${it.due ? `<dt>Frist</dt><dd>${new Date(it.due + 'T12:00:00').toLocaleDateString('de-DE')} (Vorgabe für US-Behörden)</dd>` : ''}
         ${verList(it)}
-        <dt>Quelle</dt><dd>${{ kev: 'CISA KEV-Katalog', cve: 'CVE-Programm', ghsa: 'GitHub Advisory Database (CC BY 4.0)', nabu: 'Nabu Casa Statusseite', syno: 'Synology Security Advisory', ui: 'Ubiquiti Security Advisory', k8s: 'Kubernetes CVE-Feed (CC BY 4.0)', wf: 'Wordfence Intelligence', aws: 'AWS Security Bulletins', gcp: 'Google Cloud Security Bulletins', moz: 'Mozilla Security Advisories (MPL 2.0)', android: 'Android-Sicherheitsbulletin (CC BY 4.0)', chrome: 'Chrome Releases (Google)' }[it.src] ?? ''}${{ msrc: ' · Angriffe von Microsoft bestätigt', euvd: ' · laut EU-Schwachstellendatenbank (ENISA) ausgenutzt', cisa: ' · laut CISA aktiv ausgenutzt', adobe: ' · Angriffe von Adobe bestätigt', vulncheck: ' · laut VulnCheck KEV ausgenutzt', apple: ' · Angriffe laut Apple möglich', chrome: ' · Angriffe von Google bestätigt', paloalto: ' · Angriffe von Palo Alto Networks bestätigt', fortinet: ' · Angriffe von Fortinet bestätigt' }[it.why] ?? ''}</dd>${it.wid ? `<dt>BSI</dt><dd>${esc(it.wid.id)}</dd>` : ''}</dl>
+        <dt>Quelle</dt><dd>${{ kev: 'CISA KEV-Katalog', cve: 'CVE-Programm', ghsa: 'GitHub Advisory Database (CC BY 4.0)', nabu: 'Nabu Casa Statusseite', stackit: 'STACKIT Statusseite', ionos: 'IONOS Cloud Schwachstellenregister', ionoscra: 'IONOS Meldeseite (EU Cyber Resilience Act)', syno: 'Synology Security Advisory', ui: 'Ubiquiti Security Advisory', k8s: 'Kubernetes CVE-Feed (CC BY 4.0)', wf: 'Wordfence Intelligence', aws: 'AWS Security Bulletins', gcp: 'Google Cloud Security Bulletins', moz: 'Mozilla Security Advisories (MPL 2.0)', android: 'Android-Sicherheitsbulletin (CC BY 4.0)', chrome: 'Chrome Releases (Google)' }[it.src] ?? ''}${{ msrc: ' · Angriffe von Microsoft bestätigt', euvd: ' · laut EU-Schwachstellendatenbank (ENISA) ausgenutzt', cisa: ' · laut CISA aktiv ausgenutzt', adobe: ' · Angriffe von Adobe bestätigt', vulncheck: ' · laut VulnCheck KEV ausgenutzt', apple: ' · Angriffe laut Apple möglich', chrome: ' · Angriffe von Google bestätigt', paloalto: ' · Angriffe von Palo Alto Networks bestätigt', fortinet: ' · Angriffe von Fortinet bestätigt' }[it.why] ?? ''}</dd>${it.wid ? `<dt>BSI</dt><dd>${esc(it.wid.id)}</dd>` : ''}</dl>
       <p class="orig" lang="en">${esc(it.title)}${it.title && it.desc ? ' – ' : ''}${esc(it.desc)}</p>
       <ul class="links">${links.map(linkLi).join('')}</ul></details>
     <p class="note">Erklärung automatisch vereinfacht. Maßgeblich sind die Angaben des Herstellers.</p>

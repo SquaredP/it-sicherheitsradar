@@ -550,6 +550,31 @@
    "upd": "Meist behebt Google das selbst. Wenn eine Aktion nötig ist: Hinweise im Bulletin befolgen, z. B. GKE-Knoten aktualisieren."
   },
   {
+   "id": "ionoscloud",
+   "name": "IONOS Cloud",
+   "g": "cloud",
+   "ctx": "beruf",
+   "m": [
+    {
+     "v": "^ionos",
+     "p": "cloud|kubernetes|compute|dbaas|s3|object storage"
+    }
+   ],
+   "upd": "Meist spielt IONOS die Korrektur selbst ein. Steht im Register „Customer“ als zuständig: eigene Server, Images oder Cluster aktualisieren."
+  },
+  {
+   "id": "stackit",
+   "name": "STACKIT",
+   "g": "cloud",
+   "ctx": "beruf",
+   "m": [
+    {
+     "v": "^stackit"
+    }
+   ],
+   "upd": "STACKIT spielt Sicherheitsupdates für seine Dienste meist selbst ein. Achte auf angekündigte Wartungsfenster und Neustarts."
+  },
+  {
    "id": "cisco",
    "name": "Cisco",
    "g": "net",
@@ -1507,6 +1532,19 @@
     }
    ],
    "upd": "Paket auf die im Hinweis genannte Version (oder neuer) aktualisieren, z. B. über den Paketmanager bzw. Dependabot."
+  },
+  {
+   "id": "ionos",
+   "name": "IONOS (Hosting, E-Mail, Website)",
+   "g": "web",
+   "ctx": "privat",
+   "m": [
+    {
+     "v": "^(ionos|1&1|1und1)",
+     "p": "hosting|mail|website|webspace|mywebsite|domain|wordpress"
+    }
+   ],
+   "upd": "Hinweise von IONOS im Kundenkonto befolgen; bei Bedarf Passwort ändern und Website-Software aktualisieren."
   }
  ]
 }

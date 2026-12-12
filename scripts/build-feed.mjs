@@ -77,7 +77,7 @@ for (const v of kev.vulnerabilities) {
 // ---- 2) Neue kritische CVEs --------------------------------------------------
 // Aufbewahrung: alle Quellen 365 Tage, Älteres fällt weg
 const keepFrom = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
-for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android', 'chrome', 'aws', 'gcp', 'syno', 'ui', 'k8s', 'wf', 'nabu'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) {
+for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android', 'chrome', 'aws', 'gcp', 'syno', 'ui', 'k8s', 'wf', 'nabu', 'stackit', 'ionos', 'ionoscra'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) {
   if (i.src === 'aws' || i.src === 'gcp') i.title = i.title.replace(/^(CVE-\d{4}-\d+(\s*(,|and)\s*CVE-\d{4}-\d+)*)\s*[-–:]\s*/i, '').replace(/^\s*Description\s+/, '');
   items.set(i.id, i);
 }
@@ -957,6 +957,78 @@ try {
   }
   stat.nabucasa = `${n} Meldungen mit Sicherheitsbezug`;
 } catch (e) { stat.nabucasa = 'Fehler: ' + e.message; }
+
+// t3) STACKIT: Statusseite (Atlassian Statuspage) – nur Einträge mit Sicherheitsbezug, meist vom Anbieter selbst eingespielt
+try {
+  let n = 0;
+  for (const it of rssItems(await getText('https://status.stackit.cloud/history.rss', UAH))) {
+    const d = isoOf(it.date); if (!d || d < ago) continue;
+    const text = `${it.title} ${it.desc}`;
+    if (!/security|sicherheit|vulnerab|exploit|cve-\d|emergency patch/i.test(it.title) && !/vulnerab|cve-\d{4}/i.test(text)) continue;
+    const id = 'STACKIT-' + ((it.link.match(/incidents\/(\w+)/) ?? [, d])[1]).toUpperCase();
+    for (const cve of new Set(text.match(/CVE-\d{4}-\d+/g) ?? [])) addRef(cve, { s: 'stackit', id: it.title.slice(0, 90), u: it.link, d });
+    if (!items.has(id)) put({ id, src: 'stackit', level: 2, base: 2, cvss: null, date: d, vendor: 'STACKIT', product: 'STACKIT Cloud', title: `STACKIT: ${clean(it.title, 140)}`, desc: clean(strip(it.desc), 400),
+      exploited: false, ransomware: false, due: null, cwes: [], links: [it.link], aff: ['STACKIT'], ver: [], products: ['stackit'], na: true });
+    n++;
+  }
+  stat.stackit = `${n} Einträge mit Sicherheitsbezug`;
+} catch (e) { stat.stackit = 'Fehler: ' + e.message; }
+
+// t4) IONOS Cloud: Schwachstellenregister (Markdown-Fassung der Doku) – nur Fakten und Link
+try {
+  const md = await getText('https://docs.ionos.com/cloud/security-safeguards/vulnerability-register.md', UAH);
+  const st = S('ionos'); st.first ??= {};
+  let n = 0, created = 0;
+  for (const line of md.split('\n')) {
+    if (!/^\s*\|/.test(line) || !line.includes('](')) continue;
+    const c = line.split('|').slice(1, -1).map(x => x.trim());
+    if (c.length < 5) continue;
+    const name = strip((c[0].match(/<mark[^>]*>(.*?)<\/mark>/) ?? c[0].match(/\[([^\]]+)\]/) ?? [, ''])[1]).trim();
+    let u = (c[0].match(/\]\(([^)\s]+)\)/) ?? [])[1]; if (!name || !u) continue;
+    if (u.startsWith('/')) u = 'https://docs.ionos.com' + u;
+    u = u.replace(/\.md$/, '');
+    const score = parseFloat(c[1]) || null;
+    const status = strip(c[4] ?? ''), resp = strip(c[5] ?? '');
+    const key = u.split('/').pop();
+    const dm = status.match(/([A-Z][a-z]+ \d{1,2}, \d{4})/);
+    let d = dm ? new Date(dm[1] + ' 12:00 UTC').toISOString().slice(0, 10) : (st.first[key] ??= new Date(now).toISOString().slice(0, 10));
+    const yr = u.match(/\/(20\d\d)\//)?.[1]; if (yr && d.slice(0, 4) < yr) d = `${yr}-01-01`;
+    if (d < ago) continue;
+    n++;
+    const cves = [...new Set(name.match(/CVE-\d{4}-\d+/g) ?? [])];
+    for (const cve of cves) addRef(cve, { s: 'ionos', id: name.slice(0, 90), u, d, note: [status, resp].filter(Boolean).join(' · ') });
+    const id = cves.length === 1 ? cves[0] : 'IONOS-' + key.toUpperCase();
+    if (items.has(id) || (score ?? 0) < 7) continue;
+    const vendorOnly = /done|erledigt|abgeschlossen/i.test(status) && !/customer|kunde/i.test(resp);
+    put({ id, src: 'ionos', level: score >= 9 ? 2 : 3, base: score >= 9 ? 2 : 3, cvss: score, date: d, vendor: 'IONOS', product: 'IONOS Cloud',
+      title: `IONOS Cloud: ${clean(name.replace(/^Advisory on\s+/i, ''), 140)}`, desc: clean([status && `Patch: ${status}`, resp && `Zuständig: ${resp}`].filter(Boolean).join('. '), 400),
+      exploited: false, ransomware: false, due: null, cwes: [], links: [u], aff: ['IONOS Cloud'], ver: [], products: ['ionoscloud'], na: vendorOnly || undefined });
+    created++;
+  }
+  stat.ionos = `${n} Einträge, ${created} eigene Meldungen`;
+} catch (e) { stat.ionos = 'Fehler: ' + e.message; }
+
+// t5) IONOS Endkundenprodukte: Meldeseite nach EU Cyber Resilience Act (aktiv ausgenutzte Lücken, schwere Vorfälle).
+// Kein Feed – die Seite wird auf Einträge geprüft; bisher „No entries“.
+try {
+  const url = 'https://www.ionos.com/help/web-security/eu-cyber-resilience-act/publication-log/';
+  const txt = strip(await getText(url, UAH)).replace(/\s+/g, ' ');
+  const i = txt.search(/\bEntries\b/);
+  if (i < 0) stat.ionoscra = 'Seitenaufbau geändert – bitte prüfen';
+  else {
+    const sec = txt.slice(i + 7, i + 1200);
+    if (/^\s*No entries/i.test(sec)) stat.ionoscra = 'keine Einträge';
+    else {
+      const body = sec.split(/Was this article helpful|Related articles|Contact|©/)[0].trim().slice(0, 600);
+      const { createHash } = await import('node:crypto');
+      const id = 'IONOS-CRA-' + createHash('sha1').update(body).digest('hex').slice(0, 10).toUpperCase();
+      const st = S('ionoscra'); st.first ??= {}; const d = (st.first[id] ??= new Date(now).toISOString().slice(0, 10));
+      if (!items.has(id)) put({ id, src: 'ionoscra', level: 1, base: 1, cvss: null, date: d, vendor: 'IONOS', product: 'IONOS (Hosting, E-Mail, Website)', title: 'IONOS: Sicherheitsmeldung nach EU Cyber Resilience Act', desc: clean(body, 600),
+        exploited: true, ransomware: false, due: null, cwes: [], links: [url], aff: ['IONOS'], ver: [], products: ['ionos'], why: 'ionos' });
+      stat.ionoscra = 'Eintrag gefunden: ' + id;
+    }
+  }
+} catch (e) { stat.ionoscra = 'Fehler: ' + e.message; }
 
 // u) Kubernetes: offizieller CVE-Feed (JSON Feed, CC BY 4.0)
 try {
