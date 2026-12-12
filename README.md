@@ -19,6 +19,8 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 - **Betrugswarnungen** – Phishing-Mails/-SMS und Fake-Shops; in „Für mich“, wenn eine deiner Marken (Bank, Paketdienst, Shop) betroffen ist, sonst unter „Lücken“ → Art „Betrug“
 - **Datenquellen einzeln abschaltbar** (Info) – Meldungen, Einstufungen und Verweise der Quelle verschwinden, nur auf diesem Gerät; Liste sortierbar nach Thema, Lizenz oder A bis Z
 - Einrichtung in 4 Schritten mit Fortschrittsanzeige (jederzeit überspringbar); Erledigt/Anheften (Wischen, Knöpfe, Tastatur); 12 Monate Rückschau
+- **Mehrere auf einmal erledigen** – nach einem Update alle offenen Meldungen zu einem Produkt (Knopf in jeder Meldung und unter „Meins“ → „Version“) oder unter „Lücken“ alle angezeigten (mit Sicherheitsabfrage, rückgängig machbar)
+- **Schneller Start** – letzter Datenstand aus dem Browser-Cache, Aktualisierung im Hintergrund
 - Kein Konto, keine Cookies – Auswahl und Markierungen bleiben im Browser; anonyme Statistik per Cloudflare Web Analytics (abschaltbar)
 
 ## Aufbau
@@ -30,7 +32,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | `scripts/build-feed.mjs` | Holt alle Quellen, ordnet zu, schreibt die Daten |
 | `scripts/bump.sh` | Versionsnummer an CSS/JS erhöhen (nach jeder Änderung an der Oberfläche) |
 | `.github/workflows/feed.yml` | Läuft etwa alle 15 Minuten (stößt sich selbst an; `FEED_CHAIN=off` stoppt das). Secrets `VULNCHECK_TOKEN` (VulnCheck KEV) und `WORDFENCE_TOKEN` (Wordfence Intelligence), beide kostenlos; ohne Secret wird die Quelle übersprungen |
-| Branch `data` | Erzeugte Daten, wird bei jedem Lauf ohne Verlauf ersetzt: `feed.json` (Liste der letzten 60 Tage, für den schnellen Start), `feed-old.json` (61 Tage bis 12 Monate, im Hintergrund und nur bei Änderung neu geladen), `feed-dev.json` (Open-Source-Pakete), `d/NN.json` (Details), `breaches.json` (Datenlecks) |
+| Branch `data` | Erzeugte Daten, wird bei jedem Lauf ohne Verlauf ersetzt: `feed.json` (Liste der letzten 31 Tage, für den schnellen Start), `feed-old.json` (älter, bis 12 Monate, im Hintergrund und nur bei Änderung neu geladen), `feed-dev.json` (Open-Source-Pakete), `d/NN.json` (Details), `breaches.json` (Datenlecks) |
 
 ## Datenquellen
 

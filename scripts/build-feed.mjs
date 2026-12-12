@@ -1299,10 +1299,10 @@ const slim = it => {
 const shards = {};
 for (const it of list) (shards[shard(it.id)] ??= {})[it.id] = { desc: it.desc, links: it.links, cwes: it.cwes, due: it.due, wid: it.wid, refs: it.refs, xl: it.xl };
 await writeData('items.json', list);
-// Aufgeteilt: feed.json (letzte 60 Tage, schnell und klein) + feed-old.json (61 Tage bis 12 Monate).
+// Aufgeteilt: feed.json (letzte 31 Tage, schnell und klein) + feed-old.json (älter, bis 12 Monate).
 // Die App holt feed-old.json im Hintergrund und bei Aktualisierungen nur, wenn sich oldHash geändert hat.
 {
-  const cut = new Date(now - 60 * DAY).toISOString().slice(0, 10), main = list.filter(i => i.src !== 'ghsa');
+  const cut = new Date(now - 31 * DAY).toISOString().slice(0, 10), main = list.filter(i => i.src !== 'ghsa');
   const oldPart = { items: main.filter(i => i.date < cut).map(slim) };
   const { createHash } = await import('node:crypto');
   feed.meta.oldHash = createHash('sha1').update(JSON.stringify(oldPart.items)).digest('hex').slice(0, 12);

@@ -341,3 +341,9 @@ details.box>summary{cursor:pointer;font-weight:600}
   #view>.btn.wide{margin-left:0;width:auto;max-width:none;padding-left:22px;padding-right:22px}
   #view>.foot,#view>.hint{justify-content:flex-start}
 }
+
+/* Mehrere auf einmal erledigen */
+.bulkack{margin-top:14px;padding:12px 14px;border:1px dashed var(--line);border-radius:var(--r);background:var(--card)}
+.bulkack p{margin:0 0 8px;font-size:14px;color:var(--muted)}
+.bulkack .btn{width:100%}
+.verrow .bulkack{margin-top:10px}

@@ -627,8 +627,10 @@ function viewAll() {
     ${a.level || a.days !== 30 || a.st || a.kind ? '<button class="linkbtn" data-act="fReset">Filter zurücksetzen</button>' : ''}
     <div class="sec"><h2>${list.length} ${list.length === 1 ? 'Meldung' : 'Meldungen'}</h2><span>${[kLink(1, items.length, 'Schwachstellen'), kLink(2, bsAll.length, 'Datenlecks'), kLink(3, ssAll.length, 'Betrug')].filter(Boolean).join(' · ')} · ${sortSeg('allSort', state.allSort)}</span></div>
     <div id="list" class="list">${list.slice(0, a.limit).map(cardHtml).join('') || '<p class="empty">Nichts gefunden.</p>'}</div>
-    ${list.length > a.limit ? '<button class="btn ghost wide" data-act="allMore">Mehr laden</button>' : ''}`;
+    ${list.length > a.limit ? '<button class="btn ghost wide" data-act="allMore">Mehr laden</button>' : ''}
+    ${(() => { ALL_OPEN = [...vs.map(i => i.id), ...bs.map(bk), ...ss.map(sk)].filter(i => !state.ack.has(i) && !state.pin.has(i)); return ALL_OPEN.length ? `<p class="foot"><button class="linkbtn" data-act="ackAll">Alle ${ALL_OPEN.length.toLocaleString('de-DE')} angezeigten als erledigt markieren …</button></p>` : ''; })()}`;
 }
+let ALL_OPEN = [];
 
 const VER_HINT = { windows: '24H2 oder Windows 11', windowsserver: 'Server 2022', macos: '15.2', ios: '18.2', android: '15', chrome: '131.0.6778.86', firefox: '133.0', edge: '131.0', fritzbox: '8.00', servicenow: 'Xanadu', vmware: 'ESXi 8.0', fortinet: '7.4.5', exchange: '2019' };
 // ---- Meins: Privat | Beruflich | Konten – je Bereich: Deine Auswahl, Beliebt (Top 10), Alle von A bis Z
@@ -642,7 +644,7 @@ const grpBox = (title, rows, note = '') => rows ? `<section class="grp"><h3>${ti
 const azBox = (id, title, rows, n) => rows ? `<details class="grp" data-grp="${id}"${state.grpOpen.has(id) ? ' open' : ''}><summary><h3>${title}</h3><span class="cnt0">${n}</span></summary>${rows}</details>` : '';
 function prodRow(p) {
   const on = state.sel.has(p.id), canVer = on && !p.g.startsWith('dev'), v = state.ver[p.id];
-  return `<label class="row"><span>${esc(p.name)}</span>${canVer ? `<button type="button" class="verbtn${v ? ' set' : ''}" data-act="verOpen" data-pid="${p.id}" aria-label="Version von ${esc(p.name)} ${v ? 'ändern' : 'angeben'}">${v ? esc(v) : 'Version'}</button>` : ''}<input type="checkbox" data-pid="${p.id}" ${on ? 'checked' : ''}></label>${canVer && state.verOpen === p.id ? `<div class="verrow"><input class="search" data-ver="${p.id}" value="${esc(v ?? '')}" placeholder="z. B. ${esc(VER_HINT[p.id] ?? '1.2.3')} – leer lassen = alle Versionen" maxlength="30" aria-label="Version von ${esc(p.name)}" enterkeyhint="done"></div>` : ''}`;
+  return `<label class="row"><span>${esc(p.name)}</span>${canVer ? `<button type="button" class="verbtn${v ? ' set' : ''}" data-act="verOpen" data-pid="${p.id}" aria-label="Version von ${esc(p.name)} ${v ? 'ändern' : 'angeben'}">${v ? esc(v) : 'Version'}</button>` : ''}<input type="checkbox" data-pid="${p.id}" ${on ? 'checked' : ''}></label>${canVer && state.verOpen === p.id ? `<div class="verrow"><input class="search" data-ver="${p.id}" value="${esc(v ?? '')}" placeholder="z. B. ${esc(VER_HINT[p.id] ?? '1.2.3')} – leer lassen = alle Versionen" maxlength="30" aria-label="Version von ${esc(p.name)}" enterkeyhint="done">${prodAckHtml(p.id)}</div>` : ''}`;
 }
 const byName = (a, b) => a.name.localeCompare(b.name, 'de');
 function viewApps(ctx = 'privat') {
@@ -673,6 +675,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '2.6', d: '2026-12-12', n: ['Update installiert? In jeder Meldung, jeder Sammelmeldung und unter „Meins“ → „Version“ lassen sich alle offenen Meldungen zu einem Produkt (z. B. UniFi) auf einmal erledigen', 'Lücken: „Alle angezeigten als erledigt markieren“ mit Sicherheitsabfrage – gilt für die aktuellen Filter; angeheftete bleiben offen, rückgängig über den Hinweis', 'Schnellerer Start: Der letzte Datenstand wird im Browser zwischengespeichert und sofort angezeigt, die Aktualisierung folgt im Hintergrund; die erste Datei enthält nur noch die letzten 31 Tage'] },
   { v: '2.5', d: '2026-12-12', n: ['Angriffe „bestätigt“ und „gemeldet“ unterschieden: Meldungen, die nur VulnCheck als angegriffen führt (rund zwei Drittel aller „Sofort handeln“-Meldungen), heißen jetzt „Angriffe gemeldet“ und tragen den Zusatz „gemeldet“; die Startseite nennt, wie viele davon noch nicht offiziell bestätigt sind', 'Desktop: Knöpfe und Links unter den Karten bündig statt mittig, Sortierung einheitlich als Link'] },
   { v: '2.4', d: '2026-12-12', n: ['Rückblick vervollständigt: Die letzten 12 Monate kommen jetzt direkt aus der vollständigen CVE-Liste (vorher fehlten viele Lücken, z. B. große Teile der Microsoft-Patchdays von September bis November)', 'Für mich: alle „Sofort handeln“-Meldungen direkt sichtbar, Zahl oben und Liste passen zusammen', 'Karten nennen den betroffenen Bestandteil, z. B. „Windows · HTTP.sys“ oder „WordPress · wpDataTables“', 'Störungen von Home Assistant Cloud mit eigener, passender Detailansicht', '„Vom Anbieter behoben“ ohne widersprüchliche Hinweise', 'Alte Datenlecks (älter als ein Jahr) als „Zeitnah“ statt „Sofort“', 'Sortierung zeigt beide Optionen, die aktive ist hervorgehoben', 'Kein Zähler mehr an „Meins“ (sah wie eine Benachrichtigung aus)', 'WordPress, Drupal, Joomla, Nextcloud und Plex in eigener Kategorie „Webseiten & selbst betriebene Dienste“', 'Handy quer: flachere Leisten, mehr Platz für Diagramme', 'Info: ältere Versionshinweise zusammengeklappt', 'Schnellerer Start: zuerst die letzten 60 Tage, ältere Meldungen im Hintergrund; automatische Aktualisierungen laden nur noch das Nötige', 'Trends: kein unsinniger Vergleich mehr, wenn der Vorzeitraum außerhalb der Daten liegt'] },
   { v: '2.3', d: '2026-12-11', n: ['Neue Quellen: Synology und Ubiquiti/UniFi (Heimnetz), Nabu Casa (Störungen von Home Assistant Cloud mit Sicherheitsbezug), offizieller Kubernetes-CVE-Feed, Wordfence für WordPress-Plugins', 'Quellen ohne Nutzen entfernt: Adobe (Hinweise nicht mehr maschinell lesbar), FRITZ! (seit 2025 keine Hinweise), CSAF-Suche ohne Treffer'] },
@@ -962,6 +965,7 @@ function detailHtml(it) {
       <ul class="links">${links.map(linkLi).join('')}</ul></details>
     <p class="note">Erklärung automatisch vereinfacht. Maßgeblich sind die Angaben des Herstellers.</p>
     ${markBtns(it.id)}
+    ${it.na ? '' : prodAckHtml(myProducts(it)[0])}
     ${navigator.share ? '<button class="btn ghost wide" data-act="share">Meldung teilen</button>' : ''}</div>`;
 }
 function groupHtml(key) {
@@ -976,6 +980,7 @@ function groupHtml(key) {
     <h1 id="sheetTitle">${esc(grpName(g))}: ${items.length} neue Sicherheitslücken</h1>${g.pid && !state.sel.has(g.pid) ? `<div class="addmine"><span>Zu Meins hinzufügen:</span><button class="btn ghost" data-act="addProd" data-pid="${g.pid}">+ ${esc(p.name)}</button></div>` : ''}
     <section class="box act"><h2>Was soll ich tun?</h2><p>Installiere das aktuelle Update – damit sind in der Regel alle diese Lücken auf einmal geschlossen.</p>${p?.upd ? `<p><b>So geht’s:</b> ${esc(p.upd)}</p>` : ''}</section>
     ${markBtns(key)}
+    ${prodAckHtml(g.pid)}
     <div class="sec"><h2>Einzelne Lücken</h2><span>${items.filter(i => i.level === 2).length} kritisch</span></div>
     <div class="list one">${items.sort((a, b) => a.level - b.level || (b.epss ?? 0) - (a.epss ?? 0) || (b.cvss || 0) - (a.cvss || 0)).map(it => cardHtml({ t: 'one', it })).join('')}</div></div>`;
 }
@@ -983,6 +988,25 @@ function groupHtml(key) {
 // ---- Erledigt / Merken -------------------------------------------------------
 let undo = null, toastT;
 const saveMarks = () => { store.set('ack', [...state.ack]); store.set('pin', [...state.pin]); };
+// Mehrere Meldungen auf einmal erledigen (z. B. nach einem Update). Angeheftete bleiben unberührt; rückgängig über den Hinweis.
+function bulkAck(ids, msg) {
+  const add = ids.filter(i => !state.ack.has(i) && !state.pin.has(i));
+  if (!add.length) return;
+  for (const i of add) state.ack.add(i);
+  saveMarks();
+  undo = () => { for (const i of add) state.ack.delete(i); saveMarks(); render(); route(); };
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(msg.replace('{n}', add.length.toLocaleString('de-DE')))}</span><button data-act="undo">Rückgängig</button>`;
+  t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; undo = null; }, 10000);
+}
+// Offene Meldungen zu einem ausgewählten Produkt (bis heute)
+const prodOpenIds = pid => state.feed.items.filter(i => !state.ack.has(i.id) && !state.pin.has(i.id) && myProducts(i).includes(pid)).map(i => i.id);
+function prodAckHtml(pid) {
+  if (!pid || !state.sel.has(pid)) return '';
+  const n = prodOpenIds(pid).length; if (!n) return '';
+  const name = state.prod.get(pid).name.replace(/ \(.*\)$/, '');
+  return `<div class="bulkack"><p>Update für <b>${esc(name)}</b> installiert?</p><button class="btn ghost" data-act="ackProd" data-pid="${pid}">✓ Alle ${n.toLocaleString('de-DE')} offenen Meldungen erledigen</button></div>`;
+}
 function mark(kind, key) {
   const set = kind === 'ack' ? state.ack : state.pin, other = kind === 'ack' ? state.pin : state.ack;
   const ids = idsOf(key); if (!ids.length) return;
@@ -1330,6 +1354,12 @@ document.addEventListener('click', e => {
   if (act === 'wizBack') { state.wiz.step--; if (WIZ[state.wiz.step].ask) state.wiz.job = null; }
   if (act === 'wizNext') { if (state.wiz.step < WIZ.length - 1) state.wiz.step++; else return wizFinish(); }
   if (act === 'wizSkip') { store.set('wizDone', true); location.hash = '#apps'; return; }
+  if (act === 'ackProd') { const name = state.prod.get(b.dataset.pid).name.replace(/ \(.*\)$/, ''); bulkAck(prodOpenIds(b.dataset.pid), `{n} Meldungen zu ${name} erledigt`); const y = scrollY; render(); route(); scrollTo(0, y); return; }
+  if (act === 'ackAll') {
+    const n = ALL_OPEN.length;
+    if (!n || !confirm(`${n.toLocaleString('de-DE')} Meldungen (alle mit den aktuellen Filtern) als erledigt markieren?\n\nAngeheftete bleiben offen, neue Meldungen erscheinen weiter. Du kannst es direkt danach rückgängig machen.`)) return;
+    bulkAck(ALL_OPEN, '{n} Meldungen als erledigt markiert'); const y = scrollY; render(); scrollTo(0, y); return;
+  }
   if (act === 'undo') { undo?.(); undo = null; $('#toast').hidden = true; }
   if (act === 'mark') { e.preventDefault(); e.stopPropagation(); mark(b.dataset.kind, b.dataset.key); const y = scrollY; render(); route(); scrollTo(0, y); return; }
   if (act === 'reset') {
@@ -1445,7 +1475,14 @@ addEventListener('hashchange', route);
 // ---- Start -----------------------------------------------------------------
 const RAW = 'https://raw.githubusercontent.com/SquaredP/it-sicherheitsradar/data/';
 const DATA_BASE = /github\.io$/.test(location.hostname) || new URLSearchParams(location.search).has('raw') ? RAW : 'data/';
-const getJ = async u => { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
+// Daten werden zusätzlich im Browser-Cache abgelegt: der nächste Start zeigt sofort den letzten Stand und aktualisiert dann im Hintergrund
+const DCACHE = 'sr-data-1';
+const getJ = async u => {
+  const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status);
+  if (self.caches) caches.open(DCACHE).then(c => c.put(u, r.clone())).catch(() => {});
+  return r.json();
+};
+const cachedJ = async u => { try { const r = self.caches && await (await caches.open(DCACHE)).match(u); return r ? await r.json() : null; } catch { return null; } };
 const shardOf = id => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return String(h % 64).padStart(2, '0'); };
 const shardCache = new Map();
 async function loadDetail(it) {
@@ -1466,14 +1503,17 @@ function mergeItems(list) {
 async function loadOld(meta) {
   if (!meta.oldHash) return state.oldItems ?? [];
   if (state.oldHash === meta.oldHash && state.oldItems) return state.oldItems;
-  const d = await getJ(DATA_BASE + 'feed-old.json');
-  state.oldItems = d.items; state.oldHash = meta.oldHash;
+  const c = store.get('oldHash', null) === meta.oldHash ? await cachedJ(DATA_BASE + 'feed-old.json') : null;
+  const d = c ?? await getJ(DATA_BASE + 'feed-old.json');
+  state.oldItems = d.items; state.oldHash = meta.oldHash; store.set('oldHash', meta.oldHash);
   return d.items;
 }
+let fromCache = false;
 async function load() {
   const get = async u => { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
   try {
-    [state.feed, state.catalog] = await Promise.all([getJ(DATA_BASE + 'feed.json'), get('data/catalog.json')]);
+    const cached = await cachedJ(DATA_BASE + 'feed.json'); fromCache = !!cached;
+    [state.feed, state.catalog] = await Promise.all([cached ?? getJ(DATA_BASE + 'feed.json'), get('data/catalog.json')]);
     for (const i of state.feed.items) if (i.desc !== undefined) i._full = true; // alter Gesamt-Feed (lokal)
     state.allItems = state.feed.items; applySources();
   } catch (err) {
@@ -1489,7 +1529,9 @@ async function load() {
   route();
   store.set('lastVisit', new Date().toISOString());
   // Ältere Meldungen und Open-Source-Pakete im Hintergrund nachladen
-  loadOld(state.feed.meta).then(mergeItems).catch(() => {}).finally(() => getJ(DATA_BASE + 'feed-dev.json').then(dev => mergeItems(dev.items)).catch(() => {}));
+  loadOld(state.feed.meta).then(mergeItems).catch(() => {})
+    .finally(async () => { const c = fromCache && await cachedJ(DATA_BASE + 'feed-dev.json'); (c ? Promise.resolve(c) : getJ(DATA_BASE + 'feed-dev.json')).then(dev => mergeItems(dev.items)).catch(() => {})
+      .finally(() => { if (fromCache) checkData().catch(() => {}); }); });
   autoRefresh();
   loadBreaches();
 }
