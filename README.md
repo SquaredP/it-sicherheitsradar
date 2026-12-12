@@ -6,13 +6,13 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 
 ## Funktionen
 
-- **Für mich** – nur Meldungen zu den eigenen Produkten und Konten, mit Ampel und Handlungsempfehlung
+- **Für mich** – nur Meldungen zu den eigenen Produkten und Konten, mit Ampel und Handlungsempfehlung; alle „Sofort handeln“-Meldungen stehen direkt sichtbar oben, Karten nennen den betroffenen Bestandteil (z. B. „Windows · HTTP.sys“, „WordPress · wpDataTables“)
 - **Drei Warnstufen**
   1. *Sofort handeln* – wird nachweislich angegriffen (CISA KEV, VulnCheck KEV, CISA-Bewertung, ENISA EUVD oder vom Hersteller bestätigt: Microsoft, Apple, Google, Palo Alto Networks, Fortinet)
   2. *Zeitnah aktualisieren* – CVSS ≥ 9 bzw. Herstellereinstufung „kritisch“, EPSS ≥ 10 % oder öffentlicher Angriffscode
   3. *Im Blick behalten* – CVSS 7–8,9 bzw. „hoch“ (bei wichtigen Unternehmensplattformen auch mittlere Lücken)
 - **Cloud-Dienste** – Microsoft Azure, AWS und Google Cloud; Lücken, die der Anbieter selbst geschlossen hat (CVE-Tag `exclusively-hosted-service` bzw. „no customer action“), erscheinen grau als „Vom Anbieter behoben“ und nicht unter „Zu tun“
-- **Lücken** – alle Meldungen mit Filtern (Art, Stufe inkl. „Angriffscode“, Zeitraum, Status), Sortierung; Hersteller oder Produkt direkt aus einer Meldung zu „Meins“ hinzufügen
+- **Lücken** – alle Meldungen mit Filtern (Art, Stufe inkl. „Angriffscode“, Zeitraum, Status), Sortierung nach Dringlichkeit oder Datum (aktive Sortierung hervorgehoben); Hersteller oder Produkt direkt aus einer Meldung zu „Meins“ hinzufügen
 - **Trends** – Balkendiagramm je Tag/Woche/Monat, stufenlos zoombar (1 Tag bis 12 Monate), Patchday-Linien, Kennzahlen, Zeit bis zur Ausnutzung
 - **Meins** – Privat / Beruflich / Konten, je Bereich: deine Auswahl, Top 10, alle von A bis Z; optionale Version je Produkt; eigene Suchbegriffe
 - **Konten** – bekannte Datenlecks bei genutzten Diensten, Passwort-Check (k-Anonymität)
@@ -37,7 +37,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | Quelle | Lizenz / Bedingungen | Verwendung |
 |---|---|---|
 | [CISA KEV](https://github.com/cisagov/kev-data) | CC0 1.0 | aktiv ausgenutzte Lücken |
-| [CVE-Liste](https://github.com/CVEProject/cvelistV5) | [CVE Terms of Use](https://www.cve.org/Legal/TermsOfUse) | Lücken, Schweregrad, Versionen |
+| [CVE-Liste](https://github.com/CVEProject/cvelistV5) | [CVE Terms of Use](https://www.cve.org/Legal/TermsOfUse) | Lücken, Schweregrad, Versionen; 12-Monats-Rückblick einmalig aus der vollständigen Liste (der Workflow klont dafür `cves/2025` und `cves/2026`) |
 | [FIRST EPSS](https://www.first.org/epss) | frei, Quellenangabe | Angriffswahrscheinlichkeit |
 | [GitHub Advisory Database](https://github.com/github/advisory-database) | CC BY 4.0 | Open-Source-Pakete |
 | [Red Hat Security Data](https://access.redhat.com/security/data) | CC BY 4.0 | Einstufung, Errata |
@@ -80,7 +80,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | [Siemens ProductCERT](https://www.siemens.com/cert) | Siemens-Bedingungen, Link Pflicht | Kennung, Einstufung, Link |
 | [BSI / CERT-Bund](https://wid.cert-bund.de/) | Texte nur mit Zustimmung | nur Risikostufe + Link |
 | [CERT.at](https://www.cert.at/) | keine Lizenz veröffentlicht | nur Link |
-| [NVD](https://nvd.nist.gov/) | Public Domain | CVE-Nummern für den Rückblick – *not endorsed or certified by the NVD* |
+| [NVD](https://nvd.nist.gov/) | Public Domain | nur noch für Produkte mit allen Schweregraden (z. B. ServiceNow) – *not endorsed or certified by the NVD* |
 
 
 ## Mitmachen

@@ -320,3 +320,16 @@ details.box>summary{cursor:pointer;font-weight:600}
 #view>.foot{margin-top:18px}
 .list>.card:last-child{margin-bottom:0}
 .card.na{border-left-color:var(--muted)}.na .badge{background:var(--line);color:var(--muted)}.card.s.na .ic{background:var(--line);color:var(--muted)}
+
+/* Sortierung: beide Optionen sichtbar, aktive hervorgehoben */
+.sortseg{display:inline-flex;gap:10px;align-items:baseline}
+.sec .sortseg .sort{color:var(--muted);font-weight:600}
+.sec .sortseg .sort.on{color:var(--ink);font-weight:800;text-decoration:underline;text-underline-offset:3px}
+.older>summary{color:var(--accent);font-weight:700}
+.older>details{margin-left:4px}
+/* Handy quer: Kopf und Tableiste flacher, damit Diagramme mehr Platz haben */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root{--tab:44px}
+  .top{padding-top:calc(4px + env(safe-area-inset-top));padding-bottom:4px}
+  .tabs a{flex-direction:row;gap:6px;font-size:12.5px}
+}

@@ -114,6 +114,31 @@ try {
   newest = since;
 }
 
+// ---- Einmaliger Nachlauf aus der vollständigen CVE-Liste (12 Monate) ---------------
+// Der frühere Nachlauf über die NVD war lückenhaft (NVD-Rückstau). Der Workflow klont dafür
+// einmalig cves/2025 und cves/2026 aus cvelistV5 und setzt CVE_DIR.
+let cveBase = old.meta.cveBase ?? 0;
+if (process.env.CVE_DIR && cveBase < 1) {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const from = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
+  let files = 0, added = 0;
+  const walk = dir => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = dir + '/' + e.name;
+      if (e.isDirectory()) { walk(p); continue; }
+      if (!e.name.endsWith('.json')) continue;
+      files++;
+      const id = e.name.slice(0, -5); if (items.has(id)) continue;
+      const s = readFileSync(p, 'utf8');
+      const dp = (s.match(/"datePublished":\s*"([^"]+)"/) ?? [])[1];
+      if (!dp || dp.slice(0, 10) < from) continue;
+      try { const it = fromCve(JSON.parse(s)); if (it) { put(it); added++; } } catch { /* defekter Datensatz */ }
+    }
+  };
+  try { for (const y of readdirSync(process.env.CVE_DIR).filter(y => /^\d{4}$/.test(y))) walk(process.env.CVE_DIR + '/' + y); cveBase = 1; } catch (e) { console.warn('CVE-Nachlauf:', e.message); }
+  console.log(`CVE-Nachlauf aus der CVE-Liste: ${files} Datensätze geprüft, ${added} übernommen`);
+}
+
 // ---- Einmaliger Rückblick (12 Monate) für Produkte mit allSev+nvdKeyword, z. B. ServiceNow
 // Die NVD liefert nur die CVE-Nummern; Inhalte kommen aus der CVE-Liste.
 // "This product uses the NVD API but is not endorsed or certified by the NVD."
@@ -1102,7 +1127,7 @@ try {
     n++;
     if (!cves.some(c => items.has(c)) && /critical|high/i.test(sev)) {
       const first = txt.replace(/Published:\s*\S+/, '').replace(/(Updated:\s*\S+)/g, '').replace(/Description Severity Notes/g, '').replace(/^\s*Description\s+/, '').trim().split(/(?<=\.)\s/)[0];
-      put(cloudItem(id, 'gcp', 'Google', `Google Cloud ${prod === 'Google Cloud' ? '' : prod}`.trim(), first || `${prod}: Sicherheitslücke`, d, /critical/i.test(sev) ? 2 : 3, u, na, cves)); created++;
+      put(cloudItem(id, 'gcp', 'Google', `Google Cloud ${prod === 'Google Cloud' ? '' : prod}`.trim(), first || `${prod}: Sicherheitslücke`, d, /critical/i.test(sev) ? 2 : 3, u, na, cves)); if (!oldById.has(id)) created++;
     }
   }
   stat.gcp = `${n} Bulletins, ${created} neu`;
@@ -1159,7 +1184,7 @@ let epssOk = 0, epssFail = 0;
   const ids = all.filter(i => fullEpss || i.epss == null).map(i => i.id);
   const chunks = [];
   for (let i = 0; i < ids.length; i += 80) chunks.push(ids.slice(i, i + 80));
-  for (const c of chunks) {
+  const epssWorker = async () => { for (let c; (c = chunks.pop());) {
     try {
       const r = await getJson(`${EPSS_URL}?cve=${c.join(',')}&limit=${c.length}`, 2);
       for (const d of r.data ?? []) {
@@ -1170,7 +1195,8 @@ let epssOk = 0, epssFail = 0;
         epssOk++;
       }
     } catch (e) { epssFail++; if (epssFail === 1) console.warn('EPSS nicht erreichbar:', e.message); }
-  }
+  } };
+  await Promise.all(Array.from({ length: 4 }, epssWorker));
   // Hohe Angriffswahrscheinlichkeit hebt eine Lücke auf "Zeitnah aktualisieren"
   for (const it of all) {
     if (it.level === 3 && it.epss >= 0.1) { it.level = 2; it.why = 'epss'; }
@@ -1245,7 +1271,7 @@ try {
 const list = [...items.values()].sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level || b.id.localeCompare(a.id));
 const feed = {
   meta: {
-    generated: now.toISOString(), cveSince: newest, backfilled: [...backfilled], backfillVersion: 2,
+    generated: now.toISOString(), cveSince: newest, cveBase, backfilled: [...backfilled], backfillVersion: 2,
     epssDay: epssOk && epssFail === 0 ? epssDay : (fullEpss ? old.meta.epssDay ?? null : epssDay),
     kevVersion: kev.catalogVersion, kevReleased: kev.dateReleased,
     counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length, wid: list.filter(i => i.wid).length, dev: list.filter(i => i.src === 'ghsa').length, xp: list.filter(i => i.xs).length, moz: list.filter(i => i.src === 'moz').length, chrome: list.filter(i => i.src === 'chrome').length, cloud: list.filter(i => i.src === 'aws' || i.src === 'gcp').length, na: list.filter(i => i.na).length, android: list.filter(i => i.src === 'android').length },

@@ -21,6 +21,14 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+      # Einmalig: vollständige CVE-Liste (2025/2026) für den 12-Monats-Nachlauf
+      - name: CVE-Liste für Nachlauf holen (nur beim ersten Mal)
+        run: |
+          if [ "$(node -e 'try{console.log(require("./out/feed.json").meta.cveBase??0)}catch{console.log(0)}')" = "0" ]; then
+            git clone -q --depth 1 --filter=blob:none --sparse https://github.com/CVEProject/cvelistV5 /tmp/cvelist
+            git -C /tmp/cvelist sparse-checkout set cves/2025 cves/2026
+            echo "CVE_DIR=/tmp/cvelist/cves" >> "$GITHUB_ENV"
+          fi
       - run: node scripts/build-feed.mjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

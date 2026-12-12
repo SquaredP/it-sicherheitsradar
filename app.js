@@ -183,9 +183,21 @@ function catIcon(pid) {
   const p = state.prod.get(pid);
   if (!p) return 'shield';
   if (['ios', 'android', 'samsung', 'whatsapp', 'signal', 'telegram'].includes(pid)) return 'phone';
-  return { os: 'laptop', browser: 'globe', apps: 'apps', home: 'router', msserver: 'server', net: 'server', platform: 'server', dev: 'code', ai: 'spark' }[p.g] ?? 'shield';
+  return { os: 'laptop', browser: 'globe', apps: 'apps', home: 'router', web: 'globe', cloud: 'server', msserver: 'server', net: 'server', platform: 'server', dev: 'code', ai: 'spark' }[p.g] ?? 'shield';
 }
 const shortName = it => (myProducts(it)[0] && state.prod.get(myProducts(it)[0]).name.replace(/ \(.*\)$/, '')) || displayName(it).split(', ')[0].slice(0, 48);
+// Betroffener Bestandteil, damit gleichlautende Karten unterscheidbar sind (z. B. „Windows · HTTP.sys“, „WordPress · wpDataTables“)
+const MS_KIND = /\s+(Remote Code Execution|Elevation of Privilege|Information Disclosure|Security Feature Bypass|Denial of Service|Spoofing|Tampering|Improper .+?)\s+Vulnerability$/i;
+function compOf(it, name) {
+  const t = it.title ?? '', base = name.toLowerCase().split(/[\s/(]/)[0];
+  let c = '';
+  if (MS_KIND.test(t)) c = t.replace(MS_KIND, '').replace(/^Microsoft\s+/, '');
+  else if (it.product && !it.product.toLowerCase().includes(base)) c = it.product.split(/\s+[–-]\s+|,\s*/)[0];
+  else if (it.product && /plugin|theme/i.test(it.product + t)) c = it.product.split(/\s+[–-]\s+|,\s*/)[0];
+  c = c.replace(/^(Windows|Microsoft)\s+/i, '').trim();
+  const lc = c.toLowerCase();
+  return c && lc !== base && c.length <= 32 && !lc.startsWith(base) && !name.toLowerCase().includes(lc) ? c : '';
+}
 const doWhat = lv => (lv === 1 ? 'Jetzt aktualisieren' : lv === 2 ? 'Zeitnah aktualisieren' : 'Mit dem nächsten Update erledigt');
 const flags = (items, fresh) => {
   const hot = items.some(i => i.level > 1 && i.epss >= 0.1), xp = items.some(hasXp);
@@ -198,7 +210,7 @@ function simpleCard(e) {
     title = x.t; todo = 'Nicht auf Links klicken'; fresh = sNew(x);
   } else if (e.t === 'breach') {
     const b = e.b; key = 'b:' + b.n; ids = [key]; href = '#b=' + encodeURIComponent(b.n); lv = bLevel(b); icon = 'key';
-    title = `Datenleck bei ${b.t}`; todo = lv === 1 ? 'Passwort ändern' : 'Auf Phishing-Mails achten'; fresh = bNew(b);
+    title = `Datenleck bei ${b.t}`; todo = b.dc.includes('Passwords') ? 'Passwort ändern' : 'Auf Phishing-Mails achten'; fresh = bNew(b);
   } else if (e.t === 'grp') {
     its = e.items; key = e.key; ids = its.map(i => i.id); href = '#g=' + encodeURIComponent(key); lv = e.level;
     const pid = e.pid; icon = catIcon(pid ?? its[0].products[0]);
@@ -206,8 +218,9 @@ function simpleCard(e) {
   } else {
     const it = e.it; its = [it]; key = it.id; ids = [key]; href = '#d=' + encodeURIComponent(key); lv = it.level;
     icon = catIcon(myProducts(it)[0] ?? it.products[0]); const name = shortName(it);
-    title = lv === 1 ? `${name}: wird angegriffen` : `${name}: ${lv === 2 ? 'kritische Lücke' : 'Sicherheitslücke'}`;
-    todo = it.na ? 'Vom Anbieter behoben – nichts zu tun' : doWhat(lv, name); fresh = isNew(it); if (it.na) e.na = true;
+    const comp = compOf(it, name);
+    title = it.src === 'nabu' ? 'Home Assistant Cloud: Störung (Sicherheit)' : `${comp ? `${name} · ${comp}` : name}: ${lv === 1 ? 'wird angegriffen' : lv === 2 ? 'kritische Lücke' : 'Sicherheitslücke'}`;
+    todo = it.src === 'nabu' ? 'Statusseite lesen' : it.na ? 'Vom Anbieter behoben – nichts zu tun' : doWhat(lv, name); fresh = isNew(it); if (it.na) e.na = true;
   }
   return `<a class="card s l-${lv}${e.na ? ' na' : ''}${allIn(state.pin, ids) ? ' pinned' : ''}${allIn(state.ack, ids) ? ' done' : ''}" data-key="${esc(key)}" href="${href}">${cact(key, ids)}
     <span class="ic">${svg(icon)}</span><span class="tx"><span class="t1">${esc(title)}${flags(its, fresh)}</span><span class="t2">${esc(todo)} · ${e.t === 'breach' ? (daysAgo(e.b.ad) <= 60 ? 'bekannt ' + dateDe(e.b.ad) : 'Leck von ' + e.b.bd.slice(0, 4)) : dateDe(e.date ?? its[0]?.date)}</span></span></a>`;
@@ -233,7 +246,8 @@ const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5
 const ALERT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17v.2"/></svg>';
 
 // ---- Ansichten ----------------------------------------------------------------
-const sortLink = () => `<button class="linkbtn sort" data-act="homeSort">${state.homeSort === 'date' ? 'Nach Dringlichkeit' : 'Nach Datum'}</button>`;
+const sortSeg = (act, cur) => `<span class="sortseg" role="group" aria-label="Sortierung"><button class="linkbtn sort${cur !== 'date' ? ' on' : ''}" data-act="${act}" data-v="crit" aria-pressed="${cur !== 'date'}">Dringlichkeit</button><button class="linkbtn sort${cur === 'date' ? ' on' : ''}" data-act="${act}" data-v="date" aria-pressed="${cur === 'date'}">Datum</button></span>`;
+const sortLink = () => sortSeg('homeSort', state.homeSort);
 function viewHome() {
   const nSel = state.sel.size + state.kw.length;
   if (!nSel && !store.get('wizDone', false)) return viewWizard();
@@ -293,11 +307,11 @@ function viewHome() {
     const big = urgentN
       ? `<section class="hero ${n1x ? 'l1' : 'l2'} amp"><div><h1>${urgentN === 1 ? '1 Sache zu tun' : `${urgentN} Dinge zu tun`}</h1><p>${n1x ? `${n1x === 1 ? 'Eine davon' : `${n1x} davon`} am besten sofort.` : 'Nichts davon ist akut gefährlich.'}</p></div></section>`
       : `<section class="hero amp"><div><h1>Alles gut</h1><p>Für deine Auswahl gibt es gerade nichts Dringendes.</p></div></section>`;
-    const show = state.homeAll ? todoList : todoList.filter(e => e.level <= 2).slice(0, 3);
+    const show = state.homeAll ? todoList : n1x ? todoList.filter(e => e.level === 1) : todoList.filter(e => e.level <= 2).slice(0, 3);
     const rest = todoList.length - show.length;
     return `${big}${pinned.length ? `<div class="sec"><h2>Angeheftet</h2></div><div class="list">${pinned.map(cardHtml).join('')}</div>` : ''}
       ${show.length ? `<div class="sec"><h2>Zu tun</h2>${sortLink()}</div><div class="list">${show.map(cardHtml).join('')}</div>` : ''}
-      ${rest > 0 ? `<button class="btn ghost wide" data-act="homeAll">${rest} weitere anzeigen</button>` : state.homeAll && todoList.length > 3 ? '<button class="btn ghost wide" data-act="homeAll">Weniger anzeigen</button>' : ''}
+      ${rest > 0 ? `<button class="btn ghost wide" data-act="homeAll">${rest} weitere anzeigen${urgentN - show.length > 0 ? ` (${urgentN - show.length} davon zeitnah)` : ''}</button>` : state.homeAll && todoList.length > 3 ? '<button class="btn ghost wide" data-act="homeAll">Weniger anzeigen</button>' : ''}
       ${hint('swipe', TOUCH ? 'Tipp: Nach links wischen = erledigt, nach rechts = anheften.' : 'Tipp: Mit ✓ erledigen, mit 📌 anheften.')}
       <p class="foot">${acked.length ? `<button class="linkbtn" data-act="showAck">${state.showAck ? 'Erledigte ausblenden' : `${acked.length} erledigt`}</button>` : ''}${more ? '<button class="linkbtn" data-act="homeMore">Ältere</button>' : ''}<button class="linkbtn" data-act="expert">Mehr Details anzeigen</button></p>
       ${state.showAck && acked.length ? `<div class="acked list">${acked.map(cardHtml).join('')}</div>` : ''}`;
@@ -471,7 +485,8 @@ function loadBreaches() {
   getJ(DATA_BASE + 'scams.json').then(d => { state._sAll = d.items; applySources(); if ($('#sheet').hidden && ['home', 'all'].includes(tab)) { const y = scrollY; render(); scrollTo(0, y); } }).catch(() => {});
   state._bLoading = getJ(DATA_BASE + 'breaches.json').then(d => { state._bAll = d.items; state.breaches = d.items; applySources(); if ($('#sheet').hidden) { const y = scrollY; render(); scrollTo(0, y); } else route(); }).catch(() => { state._bLoading = null; });
 }
-const bLevel = b => (b.dc.includes('Passwords') ? 1 : 2);
+// Passwörter im Leck: „sofort“ nur, wenn das Leck im letzten Jahr bekannt wurde; ältere Lecks „zeitnah“
+const bLevel = b => (b.dc.includes('Passwords') && daysAgo(b.ad) <= 365 ? 1 : 2);
 const bEntry = b => ({ t: 'breach', b, date: b.ad, level: bLevel(b) });
 const bNew = b => !!state.lastVisit && b.ad > state.lastVisit.slice(0, 10) && daysAgo(b.ad) <= 14;
 const bMine = b => [...state.acc].some(k => breachesFor(k).some(x => x.n === b.n));
@@ -608,7 +623,7 @@ function viewAll() {
   return `<input class="search" id="q" type="search" placeholder="Produkt, Dienst, CVE suchen" value="${esc(a.q)}" aria-label="Meldungen durchsuchen">
     <div class="filters">${fsel('kind', 'Art', [[0, 'Alle'], [1, 'Schwachstellen'], [2, 'Datenlecks'], [3, 'Betrug']])}${fsel('level', 'Stufe', [[0, 'Alle'], [1, 'Sofort'], [2, 'Zeitnah'], [3, 'Im Blick'], [9, 'Angriffscode']])}${fsel('days', 'Zeitraum', [[7, '7 Tage'], [30, '30 Tage'], [90, '90 Tage'], [0, '12 Monate']])}${fsel('st', 'Status', [[0, 'Alle'], [1, 'Offen'], [2, `Angeheftet (${state.pin.size})`], [3, `Erledigt (${state.ack.size})`]])}</div>
     ${a.level || a.days !== 30 || a.st || a.kind ? '<button class="linkbtn" data-act="fReset">Filter zurücksetzen</button>' : ''}
-    <div class="sec"><h2>${list.length} ${list.length === 1 ? 'Meldung' : 'Meldungen'}</h2><span>${[kLink(1, items.length, 'Schwachstellen'), kLink(2, bsAll.length, 'Datenlecks'), kLink(3, ssAll.length, 'Betrug')].filter(Boolean).join(' · ')} · <button class="linkbtn sort" data-act="allSort">${state.allSort === 'crit' ? 'Nach Datum' : 'Nach Dringlichkeit'}</button></span></div>
+    <div class="sec"><h2>${list.length} ${list.length === 1 ? 'Meldung' : 'Meldungen'}</h2><span>${[kLink(1, items.length, 'Schwachstellen'), kLink(2, bsAll.length, 'Datenlecks'), kLink(3, ssAll.length, 'Betrug')].filter(Boolean).join(' · ')} · ${sortSeg('allSort', state.allSort)}</span></div>
     <div id="list" class="list">${list.slice(0, a.limit).map(cardHtml).join('') || '<p class="empty">Nichts gefunden.</p>'}</div>
     ${list.length > a.limit ? '<button class="btn ghost wide" data-act="allMore">Mehr laden</button>' : ''}`;
 }
@@ -656,6 +671,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '2.4', d: '2026-12-12', n: ['Rückblick vervollständigt: Die letzten 12 Monate kommen jetzt direkt aus der vollständigen CVE-Liste (vorher fehlten viele Lücken, z. B. große Teile der Microsoft-Patchdays von September bis November)', 'Für mich: alle „Sofort handeln“-Meldungen direkt sichtbar, Zahl oben und Liste passen zusammen', 'Karten nennen den betroffenen Bestandteil, z. B. „Windows · HTTP.sys“ oder „WordPress · wpDataTables“', 'Störungen von Home Assistant Cloud mit eigener, passender Detailansicht', '„Vom Anbieter behoben“ ohne widersprüchliche Hinweise', 'Alte Datenlecks (älter als ein Jahr) als „Zeitnah“ statt „Sofort“', 'Sortierung zeigt beide Optionen, die aktive ist hervorgehoben', 'Kein Zähler mehr an „Meins“ (sah wie eine Benachrichtigung aus)', 'WordPress, Drupal, Joomla, Nextcloud und Plex in eigener Kategorie „Webseiten & selbst betriebene Dienste“', 'Handy quer: flachere Leisten, mehr Platz für Diagramme', 'Info: ältere Versionshinweise zusammengeklappt'] },
   { v: '2.3', d: '2026-12-11', n: ['Neue Quellen: Synology und Ubiquiti/UniFi (Heimnetz), Nabu Casa (Störungen von Home Assistant Cloud mit Sicherheitsbezug), offizieller Kubernetes-CVE-Feed, Wordfence für WordPress-Plugins', 'Quellen ohne Nutzen entfernt: Adobe (Hinweise nicht mehr maschinell lesbar), FRITZ! (seit 2025 keine Hinweise), CSAF-Suche ohne Treffer'] },
   { v: '2.2', d: '2026-12-09', n: ['Cloud-Dienste: neue Kategorie mit Microsoft Azure, Amazon Web Services (AWS) und Google Cloud; Entra ID & Active Directory jetzt separat', 'Neue Quellen: AWS Security Bulletins, Amazon Linux und Google Cloud Security Bulletins', '„Vom Anbieter behoben“: Cloud-Lücken, bei denen du nichts tun musst, erscheinen grau und nicht mehr unter „Zu tun“'] },
   { v: '2.1', d: '2026-12-09', n: ['VulnCheck KEV aktiv: rund 350 weitere ausgenutzte Lücken stehen unter „Sofort handeln“', 'Betrugswarnungen lassen sich zu „Meins“ hinzufügen – einzeln, über die Marke oder alle auf einmal (auch unter Meins → Konten)', 'Einheitliche Abstände auf allen Seiten', 'Info → Datenquellen: Sortierung direkt im Kasten'] },
@@ -731,7 +747,8 @@ function viewInfo() {
     <section class="box"><h2>Fehler oder Wünsche?</h2>
       <p>Bitte als ${ext('Issue auf GitHub', REPO + '/issues')} melden – zum Beispiel ein fehlendes Produkt, eine falsche Zuordnung oder eine unverständliche Erklärung.</p></section>
     <section class="box"><h2>Versionshinweise</h2>
-      ${CHANGELOG.map((v, i) => `<details${i === 0 ? ' open' : ''}><summary><b>Version ${v.v}</b> · ${new Date(v.d + 'T12:00:00').toLocaleDateString('de-DE')}</summary><ul>${v.n.map(n => `<li>${esc(n)}</li>`).join('')}</ul></details>`).join('')}
+      ${(() => { const one = (v, i) => `<details${i === 0 ? ' open' : ''}><summary><b>Version ${v.v}</b> · ${new Date(v.d + 'T12:00:00').toLocaleDateString('de-DE')}</summary><ul>${v.n.map(n => `<li>${esc(n)}</li>`).join('')}</ul></details>`;
+        return CHANGELOG.slice(0, 3).map(one).join('') + (CHANGELOG.length > 3 ? `<details class="older"><summary>Ältere Versionen (${CHANGELOG.length - 3})</summary>${CHANGELOG.slice(3).map((v, i) => one(v, i + 3)).join('')}</details>` : ''); })()}
       <p class="note">Letzte Änderung: ${new Date(CHANGELOG[0].d + 'T12:00:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })} · Version ${CHANGELOG[0].v}</p></section>`;
 }
 
@@ -758,7 +775,7 @@ function xpBox(it) {
 }
 function riskBox(it) {
   const r = risk(it);
-  if (!r) return it.level === 1 && !hasXp(it) ? '' : `<section class="box"><h2>Wie wahrscheinlich ist ein Angriff?</h2>${it.level === 1 ? '' : '<p>Für diese neue Lücke gibt es noch keine EPSS-Einschätzung. Sie wird meist innerhalb eines Tages ergänzt.</p>'}${xpBox(it)}</section>`;
+  if (!r) return (it.level === 1 && !hasXp(it)) || !/^CVE-/.test(it.id) ? (hasXp(it) ? `<section class="box"><h2>Wie wahrscheinlich ist ein Angriff?</h2>${xpBox(it)}</section>` : '') : `<section class="box"><h2>Wie wahrscheinlich ist ein Angriff?</h2>${it.level === 1 ? '' : '<p>Für diese neue Lücke gibt es noch keine EPSS-Einschätzung. Sie wird meist innerhalb eines Tages ergänzt.</p>'}${xpBox(it)}</section>`;
   const txt = it.level === 1
     ? `Die Lücke wird bereits angegriffen. Zusätzlich schätzt das Prognosemodell EPSS die Wahrscheinlichkeit weiterer Angriffsversuche in den nächsten 30 Tagen auf <b>${r.pct}</b>.`
     : `Das Prognosemodell EPSS schätzt die Wahrscheinlichkeit, dass diese Lücke in den nächsten 30 Tagen angegriffen wird, auf <b>${r.pct}</b>. Damit gehört sie zu den ${r.top <= 50 ? `gefährlichsten ${r.top} %` : 'weniger auffälligen Lücken'} aller bekannten Schwachstellen.`;
@@ -903,7 +920,19 @@ function addMineHtml(it) {
   return btns.length ? `<div class="addmine"><span>Zu Meins hinzufügen:</span>${btns.join('')}</div>` : '';
 }
 const addAccHtml = keys => { const k = keys.filter(x => !state.acc.has(x)); return k.length ? `<div class="addmine"><span>Zu Meins hinzufügen:</span>${k.map(x => `<button class="btn ghost" data-act="addAcc" data-k="${esc(x)}">+ ${esc(bLabel(x))}</button>`).join('')}</div>` : ''; };
+function incidentHtml(it) {
+  const orig = it.title.replace(/^Home Assistant Cloud:\s*/, '');
+  return `<button class="back" data-act="back">‹ Zurück</button>
+    <div class="l-2"><div class="meta"><span class="badge">Störung mit Sicherheitsbezug</span><span>${dateDe(it.date)}</span></div>
+    <h1 id="sheetTitle">Home Assistant Cloud: Störung mit Sicherheitsbezug</h1>${tagsHtml(it)}${addMineHtml(it)}
+    <p class="lead">Nabu Casa, der Anbieter von Home Assistant Cloud, meldet eine Störung mit Sicherheitsbezug: <i lang="en">„${esc(orig)}“</i></p>
+    <section class="box act"><h2>Was soll ich tun?</h2><ul><li>Lies die Meldung auf der ${lnk(it.links[0], 'Statusseite von Nabu Casa')}.</li><li>Wird dort eine Mindestversion genannt, aktualisiere Home Assistant (Einstellungen → System → Updates). Danach funktionieren Fernzugriff und Sprachassistenten meist wieder.</li></ul></section>
+    ${it.desc ? `<details class="box"><summary>Originaltext (Englisch)</summary><p lang="en">${esc(it.desc)}</p></details>` : ''}
+    <p class="note">Quelle: Nabu Casa Statusseite · nur Titel, Auszug und Link</p>
+    ${markBtns(it.id)}</div>`;
+}
 function detailHtml(it) {
+  if (it.src === 'nabu') return incidentHtml(it);
   const mine = isMine(it);
   const links = [...(it.id.startsWith('CVE-') ? [`https://www.cve.org/CVERecord?id=${it.id}`] : []), ...it.links];
   const vs = verStatus(it);
@@ -911,10 +940,10 @@ function detailHtml(it) {
   return `<button class="back" data-act="back">‹ Zurück</button>
     <div class="l-${it.level}${it.na ? ' na' : ''}"><div class="meta"><span class="badge">${it.na ? 'Vom Anbieter behoben' : LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span></div>
     <h1 id="sheetTitle">${esc(titleDe(it))}</h1>${tagsHtml(it)}${addMineHtml(it)}
-    <p class="lead">${it.na ? 'Bereits vom Anbieter behoben. ' : ''}${it.level === 1 ? `Angreifer nutzen diese Lücke bereits aus.${it.ransomware ? ' Auch für Erpressungs-Angriffe (Ransomware).' : ''}` : `${it.level === 2 ? 'Kritische' : 'Schwere'} Lücke, bisher keine bestätigten Angriffe.`} ${EFFECT[effectKind(it)]}</p>
+    <p class="lead">${it.na ? 'Der Anbieter hat die Lücke in seinem Cloud-Dienst bereits selbst geschlossen – für dich ist nichts zu tun.</p>' : ''}${it.na ? '' : it.level === 1 ? `Angreifer nutzen diese Lücke bereits aus.${it.ransomware ? ' Auch für Erpressungs-Angriffe (Ransomware).' : ''}` : `${it.level === 2 ? 'Kritische' : 'Schwere'} Lücke, bisher keine bestätigten Angriffe.`}${it.na ? '' : ` ${EFFECT[effectKind(it)]}</p>`}
     ${it.na ? '<section class="box act"><h2>Was soll ich tun?</h2><p><b>Nichts.</b> Der Anbieter hat die Lücke in seinem Cloud-Dienst bereits selbst geschlossen. Die Meldung dient nur der Transparenz.</p></section>' : `<section class="box act"><h2>Was soll ich tun?</h2>${adviceHtml(it)}</section>`}
-    <section class="box"><h2>Bin ich betroffen?</h2>
-      <p>${verTxt ?? (mine ? 'Wahrscheinlich ja: Das Produkt gehört zu deiner Auswahl. Ob genau deine Version betroffen ist, steht in den Hinweisen des Herstellers.' + (Object.keys(state.ver).length ? '' : ' Tipp: Unter „Meins“ kannst du deine Version angeben.') : 'Nur wenn du das genannte Produkt nutzt. Es gehört nicht zu deiner Auswahl.')}</p></section>
+    ${it.na ? '' : `<section class="box"><h2>Bin ich betroffen?</h2>
+      <p>${verTxt ?? (mine ? 'Wahrscheinlich ja: Das Produkt gehört zu deiner Auswahl. Ob genau deine Version betroffen ist, steht in den Hinweisen des Herstellers.' + (Object.keys(state.ver).length ? '' : ' Tipp: Unter „Meins“ kannst du deine Version angeben.') : 'Nur wenn du das genannte Produkt nutzt. Es gehört nicht zu deiner Auswahl.')}</p></section>`}
     ${riskBox(it)}
     ${widBox(it)}
     ${refsBox(it)}
@@ -1218,8 +1247,8 @@ function render() {
   updBadge();
   if (tab === 'home') swipeDemo();
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tabKey(tab)));
-  const n = state.sel.size + state.kw.length + state.acc.size, b = $('#selCount');
-  b.hidden = !n; b.textContent = n;
+  // Kein Zähler an „Meins“: sah wie eine Benachrichtigung aus; die Anzahl steht in der Leiste Privat/Beruflich/Konten
+  $('#selCount').hidden = true;
 }
 const WIDE = matchMedia('(min-width: 1100px)');
 function lockBody(on) {
@@ -1279,9 +1308,9 @@ document.addEventListener('click', e => {
   if (act === 'showAck') state.showAck = !state.showAck;
   if (act === 'showNo') state.showNo = !state.showNo;
   if (act === 'homeAll') state.homeAll = !state.homeAll;
-  if (act === 'allSort') { state.allSort = state.allSort === 'crit' ? 'date' : 'crit'; store.set('allSort', state.allSort); state.all.limit = 40; }
+  if (act === 'allSort') { state.allSort = b.dataset.v ?? (state.allSort === 'crit' ? 'date' : 'crit'); store.set('allSort', state.allSort); state.all.limit = 40; }
   if (act === 'kind') { state.all.kind = state.all.kind === +b.dataset.v ? 0 : +b.dataset.v; state.all.limit = 40; }
-  if (act === 'homeSort') { state.homeSort = state.homeSort === 'date' ? 'crit' : 'date'; store.set('homeSort', state.homeSort); }
+  if (act === 'homeSort') { state.homeSort = b.dataset.v ?? (state.homeSort === 'date' ? 'crit' : 'date'); store.set('homeSort', state.homeSort); }
   if (act === 'expert') { state.expert = !state.expert; store.set('expert', state.expert); }
   if (act === 'hintX') { store.set('hint_' + b.dataset.h, 99); }
   if (act === 'stats') { store.set('noStats', statsOn()); if (statsOn()) loadStats(); else showToast('<span>Statistik abgeschaltet – wirkt ab dem nächsten Öffnen</span>', 4000); }
@@ -1342,7 +1371,7 @@ document.addEventListener('change', e => {
   e.target.checked ? state.sel.add(pid) : (state.sel.delete(pid), delete state.ver[pid], store.set('ver', state.ver));
   saveSel();
   const y = scrollY; render(); scrollTo(0, y);
-  const n = state.sel.size + state.kw.length + state.acc.size, b = $('#selCount'); b.hidden = !n; b.textContent = n;
+  $('#selCount').hidden = true;
 });
 let deb;
 let verT;

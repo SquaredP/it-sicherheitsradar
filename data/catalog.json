@@ -17,6 +17,10 @@
    "name": "Heimnetz & Smart Home"
   },
   {
+   "id": "web",
+   "name": "Webseiten & selbst betriebene Dienste"
+  },
+  {
    "id": "msserver",
    "name": "Microsoft Server"
   },
@@ -433,7 +437,7 @@
   {
    "id": "nextcloud",
    "name": "Nextcloud",
-   "g": "home",
+   "g": "web",
    "ctx": "beide",
    "m": [
     {
@@ -444,7 +448,7 @@
   {
    "id": "wordpress",
    "name": "WordPress (inkl. Plugins)",
-   "g": "home",
+   "g": "web",
    "ctx": "beide",
    "m": [
     {
@@ -1029,7 +1033,7 @@
   {
    "id": "plex",
    "name": "Plex",
-   "g": "home",
+   "g": "web",
    "ctx": "privat",
    "m": [
     {
@@ -1293,7 +1297,7 @@
   {
    "id": "drupal",
    "name": "Drupal",
-   "g": "home",
+   "g": "web",
    "ctx": "beide",
    "m": [
     {
@@ -1304,7 +1308,7 @@
   {
    "id": "joomla",
    "name": "Joomla",
-   "g": "home",
+   "g": "web",
    "ctx": "beide",
    "m": [
     {
