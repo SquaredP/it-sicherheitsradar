@@ -30,7 +30,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | `scripts/build-feed.mjs` | Holt alle Quellen, ordnet zu, schreibt die Daten |
 | `scripts/bump.sh` | Versionsnummer an CSS/JS erhöhen (nach jeder Änderung an der Oberfläche) |
 | `.github/workflows/feed.yml` | Läuft etwa alle 15 Minuten (stößt sich selbst an; `FEED_CHAIN=off` stoppt das). Secrets `VULNCHECK_TOKEN` (VulnCheck KEV) und `WORDFENCE_TOKEN` (Wordfence Intelligence), beide kostenlos; ohne Secret wird die Quelle übersprungen |
-| Branch `data` | Erzeugte Daten, wird bei jedem Lauf ohne Verlauf ersetzt: `feed.json` (Liste), `feed-dev.json` (Open-Source-Pakete), `d/NN.json` (Details), `breaches.json` (Datenlecks) |
+| Branch `data` | Erzeugte Daten, wird bei jedem Lauf ohne Verlauf ersetzt: `feed.json` (Liste der letzten 60 Tage, für den schnellen Start), `feed-old.json` (61 Tage bis 12 Monate, im Hintergrund und nur bei Änderung neu geladen), `feed-dev.json` (Open-Source-Pakete), `d/NN.json` (Details), `breaches.json` (Datenlecks) |
 
 ## Datenquellen
 

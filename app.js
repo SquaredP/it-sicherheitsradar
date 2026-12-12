@@ -671,7 +671,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
-  { v: '2.4', d: '2026-12-12', n: ['Rückblick vervollständigt: Die letzten 12 Monate kommen jetzt direkt aus der vollständigen CVE-Liste (vorher fehlten viele Lücken, z. B. große Teile der Microsoft-Patchdays von September bis November)', 'Für mich: alle „Sofort handeln“-Meldungen direkt sichtbar, Zahl oben und Liste passen zusammen', 'Karten nennen den betroffenen Bestandteil, z. B. „Windows · HTTP.sys“ oder „WordPress · wpDataTables“', 'Störungen von Home Assistant Cloud mit eigener, passender Detailansicht', '„Vom Anbieter behoben“ ohne widersprüchliche Hinweise', 'Alte Datenlecks (älter als ein Jahr) als „Zeitnah“ statt „Sofort“', 'Sortierung zeigt beide Optionen, die aktive ist hervorgehoben', 'Kein Zähler mehr an „Meins“ (sah wie eine Benachrichtigung aus)', 'WordPress, Drupal, Joomla, Nextcloud und Plex in eigener Kategorie „Webseiten & selbst betriebene Dienste“', 'Handy quer: flachere Leisten, mehr Platz für Diagramme', 'Info: ältere Versionshinweise zusammengeklappt'] },
+  { v: '2.4', d: '2026-12-12', n: ['Rückblick vervollständigt: Die letzten 12 Monate kommen jetzt direkt aus der vollständigen CVE-Liste (vorher fehlten viele Lücken, z. B. große Teile der Microsoft-Patchdays von September bis November)', 'Für mich: alle „Sofort handeln“-Meldungen direkt sichtbar, Zahl oben und Liste passen zusammen', 'Karten nennen den betroffenen Bestandteil, z. B. „Windows · HTTP.sys“ oder „WordPress · wpDataTables“', 'Störungen von Home Assistant Cloud mit eigener, passender Detailansicht', '„Vom Anbieter behoben“ ohne widersprüchliche Hinweise', 'Alte Datenlecks (älter als ein Jahr) als „Zeitnah“ statt „Sofort“', 'Sortierung zeigt beide Optionen, die aktive ist hervorgehoben', 'Kein Zähler mehr an „Meins“ (sah wie eine Benachrichtigung aus)', 'WordPress, Drupal, Joomla, Nextcloud und Plex in eigener Kategorie „Webseiten & selbst betriebene Dienste“', 'Handy quer: flachere Leisten, mehr Platz für Diagramme', 'Info: ältere Versionshinweise zusammengeklappt', 'Schnellerer Start: zuerst die letzten 60 Tage, ältere Meldungen im Hintergrund; automatische Aktualisierungen laden nur noch das Nötige', 'Trends: kein unsinniger Vergleich mehr, wenn der Vorzeitraum außerhalb der Daten liegt'] },
   { v: '2.3', d: '2026-12-11', n: ['Neue Quellen: Synology und Ubiquiti/UniFi (Heimnetz), Nabu Casa (Störungen von Home Assistant Cloud mit Sicherheitsbezug), offizieller Kubernetes-CVE-Feed, Wordfence für WordPress-Plugins', 'Quellen ohne Nutzen entfernt: Adobe (Hinweise nicht mehr maschinell lesbar), FRITZ! (seit 2025 keine Hinweise), CSAF-Suche ohne Treffer'] },
   { v: '2.2', d: '2026-12-09', n: ['Cloud-Dienste: neue Kategorie mit Microsoft Azure, Amazon Web Services (AWS) und Google Cloud; Entra ID & Active Directory jetzt separat', 'Neue Quellen: AWS Security Bulletins, Amazon Linux und Google Cloud Security Bulletins', '„Vom Anbieter behoben“: Cloud-Lücken, bei denen du nichts tun musst, erscheinen grau und nicht mehr unter „Zu tun“'] },
   { v: '2.1', d: '2026-12-09', n: ['VulnCheck KEV aktiv: rund 350 weitere ausgenutzte Lücken stehen unter „Sofort handeln“', 'Betrugswarnungen lassen sich zu „Meins“ hinzufügen – einzeln, über die Marke oder alle auf einmal (auch unter Meins → Konten)', 'Einheitliche Abstände auf allen Seiten', 'Info → Datenquellen: Sortierung direkt im Kasten'] },
@@ -1074,7 +1074,8 @@ function trData() {
   const fromS = isoDay(r.from), toS = isoDay(r.to - 1);
   const inR = all.filter(i => i.date >= fromS && i.date <= toS);
   const span = r.to - r.from, pf = isoDay(r.from - span), pt = isoDay(r.from - 1);
-  const prev = all.filter(i => i.date >= pf && i.date <= pt).length;
+  // Vergleich nur, wenn der Vorzeitraum vollständig in den Daten (12 Monate) liegt
+  const prev = pf >= isoDay(Date.now() - 364 * DAY) ? all.filter(i => i.date >= pf && i.date <= pt).length : 0;
   const br = (state.breaches ?? []).filter(b => b.ad >= fromS && b.ad <= toS && (!state.trMine || bMine(b)));
   return { all, inR, prev, br, fromS, toS };
 }
@@ -1450,6 +1451,22 @@ async function loadDetail(it) {
   const d = (await shardCache.get(k))[it.id];
   Object.assign(it, { desc: '', links: [], cwes: [], ...(d ?? {}), _full: true });
 }
+// Weitere Teile (ältere Meldungen, Open-Source-Pakete) im Hintergrund einmischen
+function mergeItems(list) {
+  let n = 0;
+  for (const i of list) { if (!state.byId.has(i.id)) { state.allItems.push(i); state.byId.set(i.id, i); n++; } }
+  if (!n) return;
+  state.allItems.sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level); applySources();
+  if ($('#sheet').hidden) { const y = scrollY; render(); scrollTo(0, y); } else route();
+}
+// Ältere Meldungen (61 Tage bis 12 Monate) – nur neu holen, wenn sich der Stand geändert hat
+async function loadOld(meta) {
+  if (!meta.oldHash) return state.oldItems ?? [];
+  if (state.oldHash === meta.oldHash && state.oldItems) return state.oldItems;
+  const d = await getJ(DATA_BASE + 'feed-old.json');
+  state.oldItems = d.items; state.oldHash = meta.oldHash;
+  return d.items;
+}
 async function load() {
   const get = async u => { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
   try {
@@ -1468,12 +1485,8 @@ async function load() {
   setStand();
   route();
   store.set('lastVisit', new Date().toISOString());
-  // Open-Source-Pakete im Hintergrund nachladen
-  getJ(DATA_BASE + 'feed-dev.json').then(dev => {
-    for (const i of dev.items) { if (!state.byId.has(i.id)) { state.allItems.push(i); state.byId.set(i.id, i); } }
-    state.allItems.sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level); applySources();
-    if ($('#sheet').hidden) { const y = scrollY; render(); scrollTo(0, y); }
-  }).catch(() => {});
+  // Ältere Meldungen und Open-Source-Pakete im Hintergrund nachladen
+  loadOld(state.feed.meta).then(mergeItems).catch(() => {}).finally(() => getJ(DATA_BASE + 'feed-dev.json').then(dev => mergeItems(dev.items)).catch(() => {}));
   autoRefresh();
   loadBreaches();
 }
@@ -1549,7 +1562,8 @@ async function checkData() {
   if (f.meta.generated <= state.feed.meta.generated) return -1;
   const dev = await getJ(DATA_BASE + 'feed-dev.json').catch(() => ({ items: state.allItems.filter(i => i.src === 'ghsa') }));
   const known = new Set(state.allItems.map(i => i.id));
-  const items = [...f.items, ...dev.items].sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level);
+  const old = await loadOld(f.meta).catch(() => state.allItems.filter(i => i.date < (f.meta.oldFrom ?? '') && i.src !== 'ghsa'));
+  const items = [...f.items, ...old, ...dev.items].sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level);
   state.feed = { meta: f.meta, items }; state.allItems = items; applySources();
   state.byId = new Map(items.map(i => [i.id, i]));
   shardCache.clear();

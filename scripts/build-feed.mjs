@@ -1287,14 +1287,29 @@ const slim = it => {
   if (it.src === 'kev' && it.pub && it.pub !== '-') o.pub = it.pub;
   if (it.na) o.na = 1;
   if (it.exploited) o.exploited = true; if (it.ransomware) o.ransomware = true;
-  if (it.products.length) { if (it.aff?.length) o.aff = it.aff; if (it.ver?.length) o.ver = it.ver; }
+  if (it.products.length) { // kompakt: doppelte Namen und Varianten mit gleichem Bereich weglassen
+    const ver = (it.ver ?? []).filter((e, i, all) => !all.some((f, j) => j !== i && f[0] && e[0] !== f[0] && e[0].startsWith(f[0]) && f[1] === e[1] && f[2] === e[2] && f[3] === e[3]));
+    const vn = new Set(ver.map(e => e[0])), aff = (it.aff ?? []).filter(n => !vn.has(n) && !ver.some(e => e[0] && n.startsWith(e[0])));
+    if (aff.length) o.aff = aff; if (ver.length) o.ver = ver;
+  }
+  if (o.seen?.startsWith(it.date + 'T00:00:00')) delete o.seen; // nachgeladen = nie „neu“
   if (it.wid) o.w = 1; if (it.refs?.length) o.r = it.refs.length;
   return o;
 };
 const shards = {};
 for (const it of list) (shards[shard(it.id)] ??= {})[it.id] = { desc: it.desc, links: it.links, cwes: it.cwes, due: it.due, wid: it.wid, refs: it.refs, xl: it.xl };
 await writeData('items.json', list);
-await writeData('feed.json', { meta: feed.meta, items: list.filter(i => i.src !== 'ghsa').map(slim) });
+// Aufgeteilt: feed.json (letzte 60 Tage, schnell und klein) + feed-old.json (61 Tage bis 12 Monate).
+// Die App holt feed-old.json im Hintergrund und bei Aktualisierungen nur, wenn sich oldHash geändert hat.
+{
+  const cut = new Date(now - 60 * DAY).toISOString().slice(0, 10), main = list.filter(i => i.src !== 'ghsa');
+  const oldPart = { items: main.filter(i => i.date < cut).map(slim) };
+  const { createHash } = await import('node:crypto');
+  feed.meta.oldHash = createHash('sha1').update(JSON.stringify(oldPart.items)).digest('hex').slice(0, 12);
+  feed.meta.oldFrom = cut;
+  await writeData('feed-old.json', oldPart);
+  await writeData('feed.json', { meta: feed.meta, items: main.filter(i => i.date >= cut).map(slim) });
+}
 await writeData('feed-dev.json', { items: list.filter(i => i.src === 'ghsa').map(slim) });
 for (const [k, v] of Object.entries(shards)) await writeData(`d/${k}.json`, v);
 
