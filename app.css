@@ -323,7 +323,7 @@ details.box>summary{cursor:pointer;font-weight:600}
 
 /* Sortierung: beide Optionen sichtbar, aktive hervorgehoben */
 .sortseg{display:inline-flex;gap:10px;align-items:baseline}
-.sec .sortseg .sort{color:var(--muted);font-weight:600}
+.sec .sortseg .sort{color:var(--accent);font-weight:600}
 .sec .sortseg .sort.on{color:var(--ink);font-weight:800;text-decoration:underline;text-underline-offset:3px}
 .older>summary{color:var(--accent);font-weight:700}
 .older>details{margin-left:4px}
@@ -332,4 +332,12 @@ details.box>summary{cursor:pointer;font-weight:600}
   :root{--tab:44px}
   .top{padding-top:calc(4px + env(safe-area-inset-top));padding-bottom:4px}
   .tabs a{flex-direction:row;gap:6px;font-size:12.5px}
+}
+
+/* Angriffe gemeldet (VulnCheck), noch nicht bestätigt */
+.repchip{font-size:12px;font-weight:700;color:var(--l1);border:1px dashed var(--l1);border-radius:999px;padding:1px 8px}
+/* Desktop: Knöpfe und Fußzeile bündig mit der Kartenliste statt mittig */
+@media (min-width:720px){
+  #view>.btn.wide{margin-left:0;width:auto;max-width:none;padding-left:22px;padding-right:22px}
+  #view>.foot,#view>.hint{justify-content:flex-start}
 }

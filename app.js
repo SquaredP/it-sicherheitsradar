@@ -82,9 +82,11 @@ function displayName(it) {
   const n = [v, p].filter(Boolean).join(' ');
   return n || it.title || it.id;
 }
-const titleDe = it => `${displayName(it)}: ${it.level === 1 ? 'Sicherheitslücke wird aktiv angegriffen' : it.level === 2 ? 'kritische Sicherheitslücke' : 'schwere Sicherheitslücke'}`;
+// Angriffe nur von VulnCheck gemeldet (nicht von CISA, Behörde oder Hersteller bestätigt)
+const reported = it => it.level === 1 && it.why === 'vulncheck';
+const titleDe = it => `${displayName(it)}: ${reported(it) ? 'Angriffe auf Sicherheitslücke gemeldet' : it.level === 1 ? 'Sicherheitslücke wird aktiv angegriffen' : it.level === 2 ? 'kritische Sicherheitslücke' : 'schwere Sicherheitslücke'}`;
 const teaser = it => it.level === 1
-  ? (it.ransomware ? 'Wird für Erpressungs-Angriffe (Ransomware) genutzt. ' : 'Angreifer nutzen diese Lücke bereits aus. ') + EFFECT[effectKind(it)]
+  ? (it.ransomware ? 'Wird für Erpressungs-Angriffe (Ransomware) genutzt. ' : reported(it) ? 'Es gibt Berichte über Angriffe, noch nicht offiziell bestätigt. ' : 'Angreifer nutzen diese Lücke bereits aus. ') + EFFECT[effectKind(it)]
   : EFFECT[effectKind(it)];
 
 // ---- Angriffswahrscheinlichkeit (EPSS) ---------------------------------------
@@ -219,7 +221,7 @@ function simpleCard(e) {
     const it = e.it; its = [it]; key = it.id; ids = [key]; href = '#d=' + encodeURIComponent(key); lv = it.level;
     icon = catIcon(myProducts(it)[0] ?? it.products[0]); const name = shortName(it);
     const comp = compOf(it, name);
-    title = it.src === 'nabu' ? 'Home Assistant Cloud: Störung (Sicherheit)' : `${comp ? `${name} · ${comp}` : name}: ${lv === 1 ? 'wird angegriffen' : lv === 2 ? 'kritische Lücke' : 'Sicherheitslücke'}`;
+    title = it.src === 'nabu' ? 'Home Assistant Cloud: Störung (Sicherheit)' : `${comp ? `${name} · ${comp}` : name}: ${lv === 1 ? (reported(it) ? 'Angriffe gemeldet' : 'wird angegriffen') : lv === 2 ? 'kritische Lücke' : 'Sicherheitslücke'}`;
     todo = it.src === 'nabu' ? 'Statusseite lesen' : it.na ? 'Vom Anbieter behoben – nichts zu tun' : doWhat(lv, name); fresh = isNew(it); if (it.na) e.na = true;
   }
   return `<a class="card s l-${lv}${e.na ? ' na' : ''}${allIn(state.pin, ids) ? ' pinned' : ''}${allIn(state.ack, ids) ? ' done' : ''}" data-key="${esc(key)}" href="${href}">${cact(key, ids)}
@@ -239,7 +241,7 @@ function cardHtml(e) {
   }
   const it = e.it;
   return `<a class="card l-${it.level}${it.na ? ' na' : ''}${state.pin.has(it.id) ? ' pinned' : ''}${state.ack.has(it.id) ? ' done' : ''}" data-key="${esc(it.id)}" href="#d=${encodeURIComponent(it.id)}">${cact(it.id, [it.id])}
-    <div class="meta"><span class="badge">${it.na ? 'Vom Anbieter behoben' : LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span>${isNew(it) ? '<span class="new">Neu</span>' : ''}${it.level > 1 && !it.na ? riskChip(it) : ''}${xpChip(it)}</div>
+    <div class="meta"><span class="badge">${it.na ? 'Vom Anbieter behoben' : LEVEL[it.level].name}</span>${reported(it) ? '<span class="repchip" title="Angriffe gemeldet, noch nicht von CISA oder Hersteller bestätigt">gemeldet</span>' : ''}<span>${dateDe(it.date)}</span>${isNew(it) ? '<span class="new">Neu</span>' : ''}${it.level > 1 && !it.na ? riskChip(it) : ''}${xpChip(it)}</div>
     <h3>${esc(titleDe(it))}</h3><p>${esc(teaser(it))}</p>${tagsHtml(it)}${verChip(it)}</a>`;
 }
 const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.6v5.9c0 4.7 3.2 8.6 8 10 4.8-1.4 8-5.3 8-10V5.6z"/><path d="m8.6 12 2.4 2.4 4.4-4.8"/></svg>';
@@ -292,7 +294,7 @@ function viewHome() {
   const sOpen = myS.filter(x => !state.ack.has('s:' + x.id) && !state.pin.has('s:' + x.id));
   const sPinned = myS.filter(x => state.pin.has('s:' + x.id)).map(sEntry);
   const sAcked = myS.filter(x => state.ack.has('s:' + x.id) && !state.pin.has('s:' + x.id)).map(sEntry);
-  const urgent = e => (e.t === 'scam' ? 1 : e.t === 'breach' ? (e.level === 1 ? 0 : 1) : e.level === 1 && daysAgo(e.date) <= 14 ? 0 : 1);
+  const urgent = e => (e.t === 'scam' ? 1 : e.t === 'breach' ? (e.level === 1 ? 0 : 1) : e.level === 1 && daysAgo(e.date) <= 14 ? (e.t === 'one' && reported(e.it) ? 0.5 : 0) : 1);
   const byDate = (a, b) => b.date.localeCompare(a.date) || a.level - b.level;
   const byUrg = state.homeSort === 'date' ? byDate : (a, b) => urgent(a) - urgent(b) || a.level - b.level || b.date.localeCompare(a.date);
   const list = [...entries(openItems, true, 'm'), ...bOpen.filter(b => !bNew(b)).map(bEntry), ...sOpen.filter(x => !sNew(x)).map(sEntry)].sort(byUrg);
@@ -303,9 +305,9 @@ function viewHome() {
   const more = mineAll.length > mine.length && state.homeDays < 365;
   if (!state.expert) {
     const todoList = [...fresh, ...list].sort(byUrg);
-    const urgentN = todoList.filter(e => e.level <= 2).length, n1x = todoList.filter(e => e.level === 1).length;
+    const urgentN = todoList.filter(e => e.level <= 2).length, n1x = todoList.filter(e => e.level === 1).length, nRep = todoList.filter(e => e.t === 'one' && reported(e.it)).length;
     const big = urgentN
-      ? `<section class="hero ${n1x ? 'l1' : 'l2'} amp"><div><h1>${urgentN === 1 ? '1 Sache zu tun' : `${urgentN} Dinge zu tun`}</h1><p>${n1x ? `${n1x === 1 ? 'Eine davon' : `${n1x} davon`} am besten sofort.` : 'Nichts davon ist akut gefährlich.'}</p></div></section>`
+      ? `<section class="hero ${n1x ? 'l1' : 'l2'} amp"><div><h1>${urgentN === 1 ? '1 Sache zu tun' : `${urgentN} Dinge zu tun`}</h1><p>${n1x ? `${n1x === 1 ? 'Eine davon' : `${n1x} davon`} am besten sofort${nRep ? ` – bei ${nRep === n1x ? (n1x === 1 ? 'dieser' : 'allen') : nRep} sind Angriffe gemeldet, aber noch nicht bestätigt` : ''}.` : 'Nichts davon ist akut gefährlich.'}</p></div></section>`
       : `<section class="hero amp"><div><h1>Alles gut</h1><p>Für deine Auswahl gibt es gerade nichts Dringendes.</p></div></section>`;
     const show = state.homeAll ? todoList : n1x ? todoList.filter(e => e.level === 1) : todoList.filter(e => e.level <= 2).slice(0, 3);
     const rest = todoList.length - show.length;
@@ -671,6 +673,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '2.5', d: '2026-12-12', n: ['Angriffe „bestätigt“ und „gemeldet“ unterschieden: Meldungen, die nur VulnCheck als angegriffen führt (rund zwei Drittel aller „Sofort handeln“-Meldungen), heißen jetzt „Angriffe gemeldet“ und tragen den Zusatz „gemeldet“; die Startseite nennt, wie viele davon noch nicht offiziell bestätigt sind', 'Desktop: Knöpfe und Links unter den Karten bündig statt mittig, Sortierung einheitlich als Link'] },
   { v: '2.4', d: '2026-12-12', n: ['Rückblick vervollständigt: Die letzten 12 Monate kommen jetzt direkt aus der vollständigen CVE-Liste (vorher fehlten viele Lücken, z. B. große Teile der Microsoft-Patchdays von September bis November)', 'Für mich: alle „Sofort handeln“-Meldungen direkt sichtbar, Zahl oben und Liste passen zusammen', 'Karten nennen den betroffenen Bestandteil, z. B. „Windows · HTTP.sys“ oder „WordPress · wpDataTables“', 'Störungen von Home Assistant Cloud mit eigener, passender Detailansicht', '„Vom Anbieter behoben“ ohne widersprüchliche Hinweise', 'Alte Datenlecks (älter als ein Jahr) als „Zeitnah“ statt „Sofort“', 'Sortierung zeigt beide Optionen, die aktive ist hervorgehoben', 'Kein Zähler mehr an „Meins“ (sah wie eine Benachrichtigung aus)', 'WordPress, Drupal, Joomla, Nextcloud und Plex in eigener Kategorie „Webseiten & selbst betriebene Dienste“', 'Handy quer: flachere Leisten, mehr Platz für Diagramme', 'Info: ältere Versionshinweise zusammengeklappt', 'Schnellerer Start: zuerst die letzten 60 Tage, ältere Meldungen im Hintergrund; automatische Aktualisierungen laden nur noch das Nötige', 'Trends: kein unsinniger Vergleich mehr, wenn der Vorzeitraum außerhalb der Daten liegt'] },
   { v: '2.3', d: '2026-12-11', n: ['Neue Quellen: Synology und Ubiquiti/UniFi (Heimnetz), Nabu Casa (Störungen von Home Assistant Cloud mit Sicherheitsbezug), offizieller Kubernetes-CVE-Feed, Wordfence für WordPress-Plugins', 'Quellen ohne Nutzen entfernt: Adobe (Hinweise nicht mehr maschinell lesbar), FRITZ! (seit 2025 keine Hinweise), CSAF-Suche ohne Treffer'] },
   { v: '2.2', d: '2026-12-09', n: ['Cloud-Dienste: neue Kategorie mit Microsoft Azure, Amazon Web Services (AWS) und Google Cloud; Entra ID & Active Directory jetzt separat', 'Neue Quellen: AWS Security Bulletins, Amazon Linux und Google Cloud Security Bulletins', '„Vom Anbieter behoben“: Cloud-Lücken, bei denen du nichts tun musst, erscheinen grau und nicht mehr unter „Zu tun“'] },
@@ -711,7 +714,7 @@ function viewInfo() {
       <p>Der Quelltext ist offen (MIT-Lizenz): ${ext('github.com/SquaredP/it-sicherheitsradar', REPO)}. Dort kannst du ihn prüfen und Fehler melden.</p></section>
     <section class="box"><h2>Die Warnstufen</h2>
       <div class="legend">
-        <div class="l-1"><span class="badge">Sofort handeln</span><span>Die Lücke wird nachweislich bereits von Angreifern ausgenutzt.</span></div>
+        <div class="l-1"><span class="badge">Sofort handeln</span><span>Die Lücke wird bereits von Angreifern ausgenutzt – bestätigt von CISA, einer Behörde oder dem Hersteller. Mit dem Zusatz <span class="repchip">gemeldet</span> gibt es Berichte über Angriffe (VulnCheck), die noch nicht offiziell bestätigt sind.</span></div>
         <div class="l-2"><span class="badge">Zeitnah aktualisieren</span><span>Kritische Lücke (Schweregrad 9–10 von 10) oder hohes Angriffsrisiko (ab 10 %), Angriffe bisher nicht bestätigt.</span></div>
         <div class="l-3"><span class="badge">Im Blick behalten</span><span>Schwere Lücke (7–8,9) in einem Produkt aus dem Katalog. Bei wichtigen Unternehmensplattformen (z. B. ServiceNow, SAP, VMware, Fortinet) auch mittlere Lücken.</span></div>
       </div>
@@ -777,7 +780,7 @@ function riskBox(it) {
   const r = risk(it);
   if (!r) return (it.level === 1 && !hasXp(it)) || !/^CVE-/.test(it.id) ? (hasXp(it) ? `<section class="box"><h2>Wie wahrscheinlich ist ein Angriff?</h2>${xpBox(it)}</section>` : '') : `<section class="box"><h2>Wie wahrscheinlich ist ein Angriff?</h2>${it.level === 1 ? '' : '<p>Für diese neue Lücke gibt es noch keine EPSS-Einschätzung. Sie wird meist innerhalb eines Tages ergänzt.</p>'}${xpBox(it)}</section>`;
   const txt = it.level === 1
-    ? `Die Lücke wird bereits angegriffen. Zusätzlich schätzt das Prognosemodell EPSS die Wahrscheinlichkeit weiterer Angriffsversuche in den nächsten 30 Tagen auf <b>${r.pct}</b>.`
+    ? `${reported(it) ? 'Angriffe auf die Lücke sind gemeldet.' : 'Die Lücke wird bereits angegriffen.'} Zusätzlich schätzt das Prognosemodell EPSS die Wahrscheinlichkeit weiterer Angriffsversuche in den nächsten 30 Tagen auf <b>${r.pct}</b>.`
     : `Das Prognosemodell EPSS schätzt die Wahrscheinlichkeit, dass diese Lücke in den nächsten 30 Tagen angegriffen wird, auf <b>${r.pct}</b>. Damit gehört sie zu den ${r.top <= 50 ? `gefährlichsten ${r.top} %` : 'weniger auffälligen Lücken'} aller bekannten Schwachstellen.`;
   return `<section class="box"><h2>Wie wahrscheinlich ist ein Angriff?</h2>
     <div class="meter r${r.n}" role="img" aria-label="Angriffsrisiko ${r.word}"><i style="width:${Math.max(3, Math.round(Math.sqrt(it.epss) * 100))}%"></i></div>
@@ -938,9 +941,9 @@ function detailHtml(it) {
   const vs = verStatus(it);
   const verTxt = vs === 'yes' ? 'Ja – deine angegebene Version liegt im betroffenen Bereich.' : vs === 'no' ? 'Vermutlich nicht – deine angegebene Version wird nicht als betroffen genannt. Prüfe es im Zweifel beim Hersteller.' : null;
   return `<button class="back" data-act="back">‹ Zurück</button>
-    <div class="l-${it.level}${it.na ? ' na' : ''}"><div class="meta"><span class="badge">${it.na ? 'Vom Anbieter behoben' : LEVEL[it.level].name}</span><span>${dateDe(it.date)}</span></div>
+    <div class="l-${it.level}${it.na ? ' na' : ''}"><div class="meta"><span class="badge">${it.na ? 'Vom Anbieter behoben' : LEVEL[it.level].name}</span>${reported(it) ? '<span class="repchip">Angriffe gemeldet</span>' : ''}<span>${dateDe(it.date)}</span></div>
     <h1 id="sheetTitle">${esc(titleDe(it))}</h1>${tagsHtml(it)}${addMineHtml(it)}
-    <p class="lead">${it.na ? 'Der Anbieter hat die Lücke in seinem Cloud-Dienst bereits selbst geschlossen – für dich ist nichts zu tun.</p>' : ''}${it.na ? '' : it.level === 1 ? `Angreifer nutzen diese Lücke bereits aus.${it.ransomware ? ' Auch für Erpressungs-Angriffe (Ransomware).' : ''}` : `${it.level === 2 ? 'Kritische' : 'Schwere'} Lücke, bisher keine bestätigten Angriffe.`}${it.na ? '' : ` ${EFFECT[effectKind(it)]}</p>`}
+    <p class="lead">${it.na ? 'Der Anbieter hat die Lücke in seinem Cloud-Dienst bereits selbst geschlossen – für dich ist nichts zu tun.</p>' : ''}${it.na ? '' : reported(it) ? 'VulnCheck meldet Angriffe auf diese Lücke. Offiziell bestätigt (CISA, Behörde oder Hersteller) ist das noch nicht – handle trotzdem zügig.' : it.level === 1 ? `Angreifer nutzen diese Lücke bereits aus.${it.ransomware ? ' Auch für Erpressungs-Angriffe (Ransomware).' : ''}` : `${it.level === 2 ? 'Kritische' : 'Schwere'} Lücke, bisher keine bestätigten Angriffe.`}${it.na ? '' : ` ${EFFECT[effectKind(it)]}</p>`}
     ${it.na ? '<section class="box act"><h2>Was soll ich tun?</h2><p><b>Nichts.</b> Der Anbieter hat die Lücke in seinem Cloud-Dienst bereits selbst geschlossen. Die Meldung dient nur der Transparenz.</p></section>' : `<section class="box act"><h2>Was soll ich tun?</h2>${adviceHtml(it)}</section>`}
     ${it.na ? '' : `<section class="box"><h2>Bin ich betroffen?</h2>
       <p>${verTxt ?? (mine ? 'Wahrscheinlich ja: Das Produkt gehört zu deiner Auswahl. Ob genau deine Version betroffen ist, steht in den Hinweisen des Herstellers.' + (Object.keys(state.ver).length ? '' : ' Tipp: Unter „Meins“ kannst du deine Version angeben.') : 'Nur wenn du das genannte Produkt nutzt. Es gehört nicht zu deiner Auswahl.')}</p></section>`}

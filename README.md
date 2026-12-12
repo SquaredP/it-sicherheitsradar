@@ -8,7 +8,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 
 - **Für mich** – nur Meldungen zu den eigenen Produkten und Konten, mit Ampel und Handlungsempfehlung; alle „Sofort handeln“-Meldungen stehen direkt sichtbar oben, Karten nennen den betroffenen Bestandteil (z. B. „Windows · HTTP.sys“, „WordPress · wpDataTables“)
 - **Drei Warnstufen**
-  1. *Sofort handeln* – wird nachweislich angegriffen (CISA KEV, VulnCheck KEV, CISA-Bewertung, ENISA EUVD oder vom Hersteller bestätigt: Microsoft, Apple, Google, Palo Alto Networks, Fortinet)
+  1. *Sofort handeln* – wird angegriffen: bestätigt (CISA KEV, CISA-Bewertung, ENISA EUVD oder vom Hersteller: Microsoft, Apple, Google, Palo Alto Networks, Fortinet) oder nur gemeldet (VulnCheck KEV, Zusatz „gemeldet“ / „Angriffe gemeldet“)
   2. *Zeitnah aktualisieren* – CVSS ≥ 9 bzw. Herstellereinstufung „kritisch“, EPSS ≥ 10 % oder öffentlicher Angriffscode
   3. *Im Blick behalten* – CVSS 7–8,9 bzw. „hoch“ (bei wichtigen Unternehmensplattformen auch mittlere Lücken)
 - **Cloud-Dienste** – Microsoft Azure, AWS und Google Cloud; Lücken, die der Anbieter selbst geschlossen hat (CVE-Tag `exclusively-hosted-service` bzw. „no customer action“), erscheinen grau als „Vom Anbieter behoben“ und nicht unter „Zu tun“
