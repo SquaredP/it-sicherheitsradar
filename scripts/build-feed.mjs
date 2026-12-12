@@ -77,7 +77,7 @@ for (const v of kev.vulnerabilities) {
 // ---- 2) Neue kritische CVEs --------------------------------------------------
 // Aufbewahrung: alle Quellen 365 Tage, Älteres fällt weg
 const keepFrom = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
-for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android', 'chrome', 'aws', 'gcp', 'syno', 'ui', 'k8s', 'wf', 'nabu', 'stackit', 'ionos', 'ionoscra'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) {
+for (const i of old.items) if (['cve', 'ghsa', 'moz', 'android', 'chrome', 'aws', 'gcp', 'syno', 'ui', 'k8s', 'wf', 'nabu', 'stackit', 'ionoscra'].includes(i.src) && !items.has(i.id) && i.date >= keepFrom) {
   if (i.src === 'aws' || i.src === 'gcp') i.title = i.title.replace(/^(CVE-\d{4}-\d+(\s*(,|and)\s*CVE-\d{4}-\d+)*)\s*[-–:]\s*/i, '').replace(/^\s*Description\s+/, '');
   items.set(i.id, i);
 }
@@ -991,8 +991,15 @@ try {
     const status = strip(c[4] ?? ''), resp = strip(c[5] ?? '');
     const key = u.split('/').pop();
     const dm = status.match(/([A-Z][a-z]+ \d{1,2}, \d{4})/);
-    let d = dm ? new Date(dm[1] + ' 12:00 UTC').toISOString().slice(0, 10) : (st.first[key] ??= new Date(now).toISOString().slice(0, 10));
-    const yr = u.match(/\/(20\d\d)\//)?.[1]; if (yr && d.slice(0, 4) < yr) d = `${yr}-01-01`;
+    // Datum: aus „Patch Deployed on“; sonst Monat + Jahr aus der Adresse; sonst (laufendes Jahr) erstes Auftauchen
+    const yr = u.match(/\/(20\d\d)\//)?.[1], thisYr = new Date(now).toISOString().slice(0, 4);
+    const MON = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+    const mo = MON.findIndex(m => status.toLowerCase().includes(m));
+    let d = dm ? new Date(dm[1] + ' 12:00 UTC').toISOString().slice(0, 10)
+      : yr && mo >= 0 ? `${yr}-${String(mo + 1).padStart(2, '0')}-01`
+      : yr && yr < thisYr ? `${yr}-01-01`
+      : (st.first[key] ??= new Date(now).toISOString().slice(0, 10));
+    if (yr && d.slice(0, 4) < yr) d = `${yr}-01-01`;
     if (d < ago) continue;
     n++;
     const cves = [...new Set(name.match(/CVE-\d{4}-\d+/g) ?? [])];
