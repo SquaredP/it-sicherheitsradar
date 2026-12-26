@@ -2,6 +2,12 @@ name: iOS-App bauen und testen
 # Baut die App ohne Signatur, startet sie im iPhone-Simulator, prüft die Funktionen und legt Bildschirmfotos als Artefakt ab
 on:
   workflow_dispatch:
+    inputs:
+      rechner:
+        description: Mac-Typ (ausweichen, wenn GitHub keinen freien hat)
+        type: choice
+        options: [macos-26, macos-15]
+        default: macos-26
   push:
     branches: [main]
     paths: ['mobile/**', '.github/workflows/ios.yml']
@@ -12,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   simulator:
-    runs-on: macos-26
+    runs-on: ${{ inputs.rechner || 'macos-26' }}
     timeout-minutes: 45
     defaults:
       run:
@@ -25,6 +31,7 @@ jobs:
       - run: npm run test-www && npx cap sync ios
       - name: App bauen (Simulator)
         run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           xcodebuild -version
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
