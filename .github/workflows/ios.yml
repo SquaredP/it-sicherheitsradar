@@ -44,6 +44,12 @@ jobs:
           for v in all trend apps info detail; do warte "SR-ANSICHT $v"; sleep 5; xcrun simctl io "$UDID" screenshot "shots/2-$v.png"; done
           grep -E 'SR-|rror' shots/log.txt | cut -c1-600
           ! grep -q 'SR-FEHLER' shots/log.txt
+      - name: Kleine Vorschaubilder ins Protokoll
+        run: |
+          for f in shots/*.png; do
+            sips -Z 874 -s format jpeg -s formatOptions 60 "$f" --out /tmp/v.jpg > /dev/null
+            echo "::group::BILD $(basename "$f" .png)"; base64 -i /tmp/v.jpg | fold -w 2000 | sed 's/^/B64 /'; echo "::endgroup::"
+          done
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with: { name: simulator, path: mobile/shots, retention-days: 14 }
