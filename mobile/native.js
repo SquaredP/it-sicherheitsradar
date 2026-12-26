@@ -2,6 +2,7 @@
    Läuft vor app.js: stellt gesicherte Einstellungen wieder her und lädt dann die Oberfläche. */
 (async () => {
   const P = window.Capacitor?.Plugins ?? {};
+  document.documentElement.classList.add('native');
   const KEY = 'sr';
   const own = () => Object.keys(localStorage).filter(k => k.startsWith('sr.'));
   let timer;

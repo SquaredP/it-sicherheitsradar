@@ -351,3 +351,7 @@ details.box>summary{cursor:pointer;font-weight:600}
 .tabs b.urgent{background:var(--l1);color:#fff}
 
 .src .srcnote{color:var(--l2);font-weight:600}
+
+/* iPhone-App: dunkler Streifen hinter Uhrzeit und Akku auch in der Detailansicht (Statusleiste hat helle Schrift) */
+.native .sheet::before{content:"";display:block;position:sticky;top:0;z-index:3;height:env(safe-area-inset-top);background:var(--brand)}
+.native .sheet-in{padding-top:8px}
