@@ -2,3 +2,5 @@ node_modules/
 www/
 build/
 shots/
+# legt „cap sync“ an; eine tote Verknüpfung lässt die Veröffentlichung der Website scheitern
+ios/App/CapApp-SPM/symlinks/
