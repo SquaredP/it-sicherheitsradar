@@ -805,7 +805,7 @@ try {
   if (st.v !== 3) { st.v = 3; delete st.since; }
   const back = new Date(now - 21 * DAY).toISOString(), last = st.since ?? yearAgo.toISOString();
   const since = last < back ? last : back; let newest = last;
-  const entries = [], empty = [];
+  const entries = [], empty = [], seenPosts = [];
   for (let start = 1; start < 3000; start += 150) {
     const j = await getJson(`https://chromereleases.googleblog.com/feeds/posts/default/-/Desktop%20Update?alt=json&max-results=150&start-index=${start}`, 2);
     const arr = j.feed?.entry ?? []; entries.push(...arr);
@@ -819,10 +819,11 @@ try {
     const u = (e.link ?? []).find(l => l.rel === 'alternate')?.href ?? 'https://chromereleases.googleblog.com/';
     const ver = txt.match(/\b(\d{3}\.0\.\d{4}\.\d+)/)?.[1] ?? '';
     // Der Feed liefert manchmal eine alte Fassung ohne Lückenliste -> dann die Beitragsseite lesen
-    const LIST = /\b(Critical|High|Medium|Low)\s+CVE-\d{4}-\d+/;
+    const LIST = /\b(Critical|High|Medium|Low)\s*:?\s*CVE-\d{4}-\d+\s*[:\-–]?\s*[^.\[]{3}/;
     if (!LIST.test(txt) && pub >= back) { try { txt = strip(await getText(u, { headers: { 'User-Agent': 'Mozilla/5.0 (IT-Sicherheitsradar; +https://github.com/SquaredP/it-sicherheitsradar)' } })); } catch { /* nächster Lauf */ } if (!LIST.test(txt)) { empty.push(d); console.log('Chrome ohne Lückenliste:', d, title, u, txt.length, '|', txt.slice(Math.max(0, txt.search(/CVE-|security fix/i) - 80)).slice(0, 260)); } }
+    if (pub >= back) seenPosts.push(`${d}=${(txt.match(/CVE-\d{4}-\d+/g) ?? []).length}`);
     const inWild = new Set(txt.match(/exploit for (CVE-\d{4}-\d+)[^.]{0,40}exists in the wild/gi)?.map(x => x.match(/CVE-\d{4}-\d+/)[0]) ?? []);
-    for (const m of txt.matchAll(/\b(Critical|High|Medium|Low)\s+(CVE-\d{4}-\d+):\s*([^.\[]{3,120})/g)) {
+    for (const m of txt.matchAll(/\b(Critical|High|Medium|Low)\s*:?\s*(CVE-\d{4}-\d+)\s*[:\-–]?\s*([^.\[]{3,120})/g)) {
       const [, sv, cve, what] = m, imp = sv.toLowerCase(), exp = inWild.has(cve);
       addRef(cve, { s: 'chrome', id: ver ? `Chrome ${ver}` : 'Chrome', u, sev: sevDe(imp), ex: exp || undefined, d }); n++;
       if (exp) { ex++; forceCves.add(cve); }
@@ -835,7 +836,7 @@ try {
     }
   }
   st.since = newest;
-  stat.chrome = `${n} Lücken, ${created} neu, ${ex} ausgenutzt${empty.length ? `, ohne Lückenliste: ${empty.join(', ')}` : ''}`;
+  stat.chrome = `${n} Lücken, ${created} neu, ${ex} ausgenutzt (${seenPosts.join(' ')})${empty.length ? `, ohne Lückenliste: ${empty.join(', ')}` : ''}`;
 } catch (e) { stat.chrome = 'Fehler: ' + e.message; }
 
 // l) Palo Alto Networks (RSS): Einstufung und „Exploit Maturity: ATTACKED“
