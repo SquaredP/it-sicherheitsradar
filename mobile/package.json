@@ -1,0 +1,24 @@
+{
+  "name": "it-sicherheitsradar-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "iOS-Hülle (Capacitor) für den IT-Sicherheitsradar",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "www": "node scripts/build-www.mjs",
+    "test-www": "node scripts/build-www.mjs --test",
+    "sync": "npm run www && cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "9.2.1",
+    "@capacitor/ios": "9.2.1",
+    "@capacitor/preferences": "9.0.3",
+    "@capacitor/share": "9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1"
+  }
+}

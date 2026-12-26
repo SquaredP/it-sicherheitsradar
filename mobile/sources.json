@@ -1,0 +1,23 @@
+{
+  "hinweis": "Quellen der App-Store-Fassung (Apple-Richtlinie 5.2.2). Nur was hier steht, erscheint in der App. Begründung = Lizenz. Offene Freigaben: Issue #14.",
+  "allow": {
+    "cve": "CVE Terms of Use",
+    "nvd": "Public Domain",
+    "kev": "CC0 1.0",
+    "vulnrichment": "CC0 1.0",
+    "vulncheck": "laut VulnCheck frei auch in kommerziellen Produkten, deutliche Quellenangabe nötig",
+    "epss": "frei, Quellenangabe",
+    "metasploit": "BSD-3-Clause",
+    "nuclei": "MIT",
+    "android": "CC BY 4.0",
+    "mozilla": "MPL 2.0",
+    "k8s": "CC BY 4.0",
+    "wordfence": "kostenlos auch kommerziell, Quellenangabe",
+    "redhat": "CC BY 4.0",
+    "ubuntu": "CC BY-SA 4.0",
+    "ghsa": "CC BY 4.0",
+    "certeu": "CC BY 4.0",
+    "icsa": "gemeinfrei (US-Regierung)",
+    "hibp": "CC BY 4.0"
+  }
+}

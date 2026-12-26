@@ -37,7 +37,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 - **Passwort-Check mit k-Anonymität:** nur die ersten 5 Zeichen des SHA-1-Werts gehen an Have I Been Pwned, mit Padding.
 - **Content Security Policy** (im `<meta>`-Tag): nur eigene Skripte plus Cloudflare-Statistik; Verbindungen nur zu GitHub, Have I Been Pwned und Cloudflare. Kein Referrer.
 - **Fremdtexte** werden immer maskiert ausgegeben, externe Links nur mit `https:` und `rel="noopener noreferrer"`.
-- **Workflow:** keine npm-Abhängigkeiten; GitHub Actions auf Commit-Kennungen gepinnt, Dependabot hält sie aktuell; API-Schlüssel nur als Repository-Secrets; Secret Scanning mit Push-Schutz ist aktiv.
+- **Workflow:** Website und Datenabruf ohne npm-Abhängigkeiten (nur die iPhone-App nutzt Capacitor); GitHub Actions auf Commit-Kennungen gepinnt, Dependabot hält sie aktuell; API-Schlüssel nur als Repository-Secrets; Secret Scanning mit Push-Schutz ist aktiv.
 
 ## Aufbau
 
@@ -49,7 +49,18 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | `scripts/build-feed.mjs` | Holt alle Quellen, ordnet zu, schreibt die Daten |
 | `scripts/bump.sh` | Versionsnummer an CSS/JS erhöhen (nach jeder Änderung an der Oberfläche) |
 | `.github/workflows/feed.yml` | Läuft etwa alle 15 Minuten (stößt sich selbst an; `FEED_CHAIN=off` stoppt das). Secrets `VULNCHECK_TOKEN` (VulnCheck KEV) und `WORDFENCE_TOKEN` (Wordfence Intelligence), beide kostenlos; ohne Secret wird die Quelle übersprungen |
+| `mobile/` | iPhone-App: Capacitor-Hülle um dieselbe Oberfläche (siehe „iPhone-App“) |
+| `.github/workflows/ios.yml` | Baut die iPhone-App und prüft sie im Simulator (Bilder als Artefakt) |
 | Branch `data` | Erzeugte Daten, wird bei jedem Lauf ohne Verlauf ersetzt: `feed.json` (Liste der letzten 31 Tage, für den schnellen Start), `feed-old.json` (älter, bis 12 Monate, im Hintergrund und nur bei Änderung neu geladen), `feed-dev.json` (Open-Source-Pakete), `d/NN.json` (Details), `breaches.json` (Datenlecks) |
+
+## iPhone-App (in Vorbereitung)
+
+Noch nicht im App Store; offene Schritte stehen in [Issue #4](https://github.com/SquaredP/it-sicherheitsradar/issues/4).
+
+- Oberfläche wie auf der Website, die Dateien liegen aber in der App. Meldungen kommen weiter aus dem Branch `data`. Dessen Format darf sich deshalb nur so ändern, dass ältere App-Versionen es noch lesen können.
+- **Nur freigegebene Quellen:** `mobile/sources.json` listet die Quellen der Store-Fassung. Was dort nicht steht, erscheint in der App nicht (Freigaben: [Issue #14](https://github.com/SquaredP/it-sicherheitsradar/issues/14)). Die Website zeigt weiter alle.
+- Ohne Cloudflare-Statistik. Auswahl und Markierungen werden zusätzlich im App-Speicher gesichert, weil iOS den Web-Speicher leeren kann.
+- Bauen (Node 24, für den letzten Schritt Mac mit Xcode 26): `cd mobile && npm ci && npm run sync && npx cap open ios`
 
 ## Datenquellen
 

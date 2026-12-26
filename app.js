@@ -11,9 +11,11 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---- Speicher (nur lokal im Browser) ----------------------------------------
+// In der iOS-App (mobile/native.js) gesetzt, auf der Website leer
+const NATIVE = window.SR_NATIVE ?? null;
 const store = {
   get(k, fb) { try { const v = localStorage.getItem('sr.' + k); return v == null ? fb : JSON.parse(v); } catch { return fb; } },
-  set(k, v) { try { localStorage.setItem('sr.' + k, JSON.stringify(v)); } catch { /* privater Modus */ } },
+  set(k, v) { try { localStorage.setItem('sr.' + k, JSON.stringify(v)); NATIVE?.changed(); } catch { /* privater Modus */ } },
 };
 const state = {
   feed: null, catalog: null, byId: new Map(), prod: new Map(),
@@ -385,6 +387,11 @@ const POP_NAME = new Map(POPULAR);
 
 // ---- Quellen: einzeln abwählbar (Info) -------------------------------------------
 const SRC_OFF = new Set(store.get('srcOff', []));
+// App-Store-Fassung: nur ausdrücklich freigegebene Quellen (mobile/sources.json), alle anderen gelten als abgeschaltet
+const ALLOW = NATIVE?.allow ? new Set(NATIVE.allow) : null;
+const srcBlocked = k => !!(ALLOW && k && !ALLOW.has(k));
+SRC_OFF.has = k => Set.prototype.has.call(SRC_OFF, k) || srcBlocked(k);
+const SCAMS = !(srcBlocked('vz') && srcBlocked('wl'));
 const XS_SRC = { edb: 'exploitdb', msf: 'metasploit', nuc: 'nuclei', poc: 'vulnrichment' };
 const WHY_SRC = { msrc: 'msrc', euvd: 'euvd', cisa: 'vulnrichment', apple: 'apple', chrome: 'chrome', paloalto: 'paloalto', fortinet: 'fortinet', adobe: 'adobe', vulncheck: 'vulncheck', epss: 'epss' };
 const ITEM_SRC = { kev: 'kev', ghsa: 'ghsa', moz: 'mozilla', android: 'android', chrome: 'chrome', aws: 'aws', gcp: 'gcp', syno: 'synology', ui: 'ubiquiti', k8s: 'k8s', wf: 'wordfence', stackit: 'stackit', ionos: 'ionos', ionoscra: 'ionos', nabu: 'nabucasa' };
@@ -394,12 +401,15 @@ function applySources() {
   for (const i of all) {
     i._o ??= { level: i.level, why: i.why, exploited: i.exploited, xs: i.xs, xp: i.xp, epss: i.epss, epssPct: i.epssPct };
     Object.assign(i, i._o);
-    if (!SRC_OFF.size) continue;
+    if (!SRC_OFF.size && !ALLOW) continue;
     if (SRC_OFF.has('epss')) { i.epss = undefined; i.epssPct = undefined; }
     if (SRC_OFF.has('exploitdb')) i.xp = undefined;
     if (i.xs) { const xs = i.xs.filter(x => !SRC_OFF.has(XS_SRC[x])); i.xs = xs.length ? xs : undefined; }
     const off = (i.why && SRC_OFF.has(WHY_SRC[i.why])) || (i.why === 'xp' && !hasXp(i));
-    if (off) {
+    // Meldet eine andere, eingeschaltete Quelle den Angriff auch, bleibt die Stufe
+    const alt = off && (i.ws ?? []).find(w => !SRC_OFF.has(WHY_SRC[w]));
+    if (alt) i.why = alt;
+    else if (off) {
       i.level = i.src === 'kev' ? 1 : i.base ?? (i.cvss >= 9 ? 2 : 3); if (i.src !== 'kev') i.exploited = false; i.why = undefined;
       if (i.level === 3 && i.epss >= 0.1) i.level = 2;
       if (i.level === 3 && hasXp(i)) i.level = 2;
@@ -470,10 +480,11 @@ const SRC_LIC = { kev: 0, vulnrichment: 0, icsa: 0, nvd: 0,
   exploitdb: 1, metasploit: 1, nuclei: 1, k8s: 1, wordfence: 3, android: 1, mozilla: 1, redhat: 1, ubuntu: 1, ghsa: 1, certeu: 1, hibp: 1 };
 const LIC_NAME = ['Gemeinfrei (CC0, US-Behörden)', 'Offene Lizenz (CC BY, CC BY-SA, MIT, BSD, MPL, GPL)', 'Keine Lizenz veröffentlicht – nur Fakten und Link', 'Eigene Nutzungsbedingungen'];
 function srcGroups() {
-  const all = SOURCES.flatMap(([, l]) => l), az = (a, b) => a[1].localeCompare(b[1], 'de');
+  const list = SOURCES.map(([g, l]) => [g, l.filter(x => !srcBlocked(x[0]))]).filter(g => g[1].length);
+  const all = list.flatMap(([, l]) => l), az = (a, b) => a[1].localeCompare(b[1], 'de');
   if (state.srcSort === 'az') return [['Alle Quellen von A bis Z', [...all].sort(az)]];
   if (state.srcSort === 'lizenz') return LIC_NAME.map((n, i) => [n, all.filter(x => (SRC_LIC[x[0]] ?? 2) === i).sort(az)]).filter(g => g[1].length);
-  return SOURCES.map(([g, l]) => [g, [...l].sort(az)]);
+  return list.map(([g, l]) => [g, [...l].sort(az)]);
 }
 function sourcesBox() {
   const off = new Set(state.feed.meta.srcOff ?? []), err = new Set(state.feed.meta.srcErr ?? []);
@@ -574,7 +585,7 @@ function viewAcc() {
       <p>${!state.acc.size ? 'Wähle die Dienste, bei denen du ein Konto hast. Wir zeigen dir bekannte Datenlecks – ohne dass du eine E-Mail-Adresse angeben musst.' : open.length ? 'Bitte prüfe die Hinweise unten und ändere wo nötig dein Passwort.' : 'Für deine ausgewählten Dienste ist kein offenes Datenleck bekannt.'}</p></div></section>
     ${open.length ? `<div class="list">${[...new Map(open.map(b => [b.n, b])).values()].map(breachCardHtml).join('')}</div>` : ''}
 
-    <section class="grp"><h3>Betrugswarnungen</h3><label class="row"><span>Alle Warnungen vor Phishing und Fake-Shops in „Für mich“ zeigen<small class="sub">Sonst nur zu deinen Konten und Marken</small></span><input type="checkbox" data-opt="scamAll" ${state.scamAll ? 'checked' : ''}></label></section>
+    ${!SCAMS ? '' : `<section class="grp"><h3>Betrugswarnungen</h3><label class="row"><span>Alle Warnungen vor Phishing und Fake-Shops in „Für mich“ zeigen<small class="sub">Sonst nur zu deinen Konten und Marken</small></span><input type="checkbox" data-opt="scamAll" ${state.scamAll ? 'checked' : ''}></label></section>`}
     <input class="search" id="accq" type="search" placeholder="Dienst suchen, z. B. Adobe" value="${esc(state.accQ)}" aria-label="Dienst suchen">
     ${!state.breaches ? '<p class="hint">Lädt die Liste bekannter Datenlecks …</p>' : q
       ? grpBox(`${pickAll.length} Treffer`, pickAll.map(accRow).join('')) || '<p class="empty">Kein Treffer – für diesen Dienst ist kein Datenleck bekannt.</p>'
@@ -632,7 +643,7 @@ function viewAll() {
     : (x, y) => y.date.localeCompare(x.date) || x.level - y.level);
   const chip = (k, v, label) => `<button class="chip" data-act="all" data-k="${k}" data-v="${v}" aria-pressed="${a[k] === v}">${label}</button>`;
   return `<input class="search" id="q" type="search" placeholder="Produkt, Dienst, CVE suchen" value="${esc(a.q)}" aria-label="Meldungen durchsuchen">
-    <div class="filters">${fsel('kind', 'Art', [[0, 'Alle'], [1, 'Schwachstellen'], [2, 'Datenlecks'], [3, 'Betrug']])}${fsel('level', 'Stufe', [[0, 'Alle'], [1, 'Sofort'], [2, 'Zeitnah'], [3, 'Im Blick'], [9, 'Angriffscode']])}${fsel('days', 'Zeitraum', [[7, '7 Tage'], [30, '30 Tage'], [90, '90 Tage'], [0, '12 Monate']])}${fsel('st', 'Status', [[0, 'Alle'], [1, 'Offen'], [2, `Angeheftet (${state.pin.size})`], [3, `Erledigt (${state.ack.size})`]])}</div>
+    <div class="filters">${fsel('kind', 'Art', [[0, 'Alle'], [1, 'Schwachstellen'], [2, 'Datenlecks'], ...(SCAMS ? [[3, 'Betrug']] : [])])}${fsel('level', 'Stufe', [[0, 'Alle'], [1, 'Sofort'], [2, 'Zeitnah'], [3, 'Im Blick'], [9, 'Angriffscode']])}${fsel('days', 'Zeitraum', [[7, '7 Tage'], [30, '30 Tage'], [90, '90 Tage'], [0, '12 Monate']])}${fsel('st', 'Status', [[0, 'Alle'], [1, 'Offen'], [2, `Angeheftet (${state.pin.size})`], [3, `Erledigt (${state.ack.size})`]])}</div>
     ${a.level || a.days !== 30 || a.st || a.kind ? '<button class="linkbtn" data-act="fReset">Filter zurücksetzen</button>' : ''}
     <div class="sec"><h2>${list.length} ${list.length === 1 ? 'Meldung' : 'Meldungen'}</h2><span>${[kLink(1, items.length, 'Schwachstellen'), kLink(2, bsAll.length, 'Datenlecks'), kLink(3, ssAll.length, 'Betrug')].filter(Boolean).join(' · ')} · ${sortSeg('allSort', state.allSort)}</span></div>
     <div id="list" class="list">${list.slice(0, a.limit).map(cardHtml).join('') || '<p class="empty">Nichts gefunden.</p>'}</div>
@@ -684,6 +695,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '3.2', d: '2026-12-26', n: ['Quelle abgeschaltet: Meldet eine andere eingeschaltete Quelle den Angriff auch, bleibt eine Lücke jetzt auf „Sofort handeln“ (vorher wurde sie herabgestuft)', 'Vorbereitung der iPhone-App: Die Oberfläche läuft jetzt auch als App, dort nur mit ausdrücklich freigegebenen Quellen'] },
   { v: '3.1.2', d: '2026-12-26', n: ['Behoben: Rund 780 Lücken fehlten, die meisten aus dem Dezember. Ihr Schweregrad wurde erst nach der Veröffentlichung nachgetragen und die App hatte sie da schon aussortiert. Sie sind nachgeladen, künftige Nachträge werden übernommen', 'Behoben: Chrome-Updates vom 15. und 17. Dezember fehlten, weil Google die Lückenliste später ergänzt. Chrome-, Apple- und Fortinet-Meldungen werden jetzt drei Wochen lang erneut gelesen', 'Geänderte Schweregrade und Versionsangaben werden übernommen, zurückgezogene Lücken entfernt', 'WordPress: Plugins und Themes sind ein eigener Eintrag unter „Meins“; kritische und angegriffene Lücken werden auch erkannt, wenn „WordPress“ nicht im Namen steht, und Angriffe stehen in einer gemeinsamen Karte', 'Stabiler: Fällt eine Quelle kurz aus, läuft die Aktualisierung mit dem letzten Stand weiter', 'Info: Quellen, die nicht aktiv oder gerade nicht erreichbar sind, sind gekennzeichnet'] },
   { v: '3.0', d: '2026-12-12', n: ['Neue Quellen: IONOS Cloud (Schwachstellenregister), STACKIT (Statusseite, nur Einträge mit Sicherheitsbezug) und die Pflicht-Meldeseite von IONOS nach dem EU Cyber Resilience Act', 'Neu im Katalog: IONOS Cloud und STACKIT (Cloud-Dienste), IONOS für Hosting, E-Mail und Website'] },
   { v: '2.9', d: '2026-12-12', n: ['Sicherheit: Inhaltsrichtlinie (Content Security Policy) – die Seite darf nur noch eigene Skripte und die Statistik von Cloudflare laden und nur mit GitHub, Have I Been Pwned (Passwort-Check) und Cloudflare sprechen', 'Datenschutz: Beim Abruf von Daten wird keine Herkunftsseite (Referrer) mehr mitgeschickt', 'Workflow: verwendete GitHub Actions auf feste Versionen gepinnt, automatische Aktualisierung per Dependabot'] },
@@ -742,18 +754,18 @@ function viewInfo() {
     ${sourcesBox()}
     <section class="box"><h2>Datenschutz</h2>
       <p>Kein Konto, keine Cookies, keine Werbung und kein Tracking über Seiten hinweg. Es gibt keinen eigenen Server, der etwas von dir speichert.</p>
-      <p><b>Anonyme Nutzungsstatistik:</b> Um zu sehen, wie viele Menschen die App nutzen, verwenden wir ${ext('Cloudflare Web Analytics', 'https://www.cloudflare.com/web-analytics/')}. Es setzt keine Cookies, legt keine Profile an und erfasst nur Seitenaufrufe, Herkunftsland, Gerätetyp und Ladezeit – ohne deine Produktauswahl oder sonstige Eingaben. Dabei wird deine IP-Adresse von Cloudflare verarbeitet, aber nicht gespeichert (${ext('Datenschutzhinweise von Cloudflare', 'https://www.cloudflare.com/privacypolicy/')}).</p>
+      ${NATIVE ? '' : `<p><b>Anonyme Nutzungsstatistik:</b> Um zu sehen, wie viele Menschen die App nutzen, verwenden wir ${ext('Cloudflare Web Analytics', 'https://www.cloudflare.com/web-analytics/')}. Es setzt keine Cookies, legt keine Profile an und erfasst nur Seitenaufrufe, Herkunftsland, Gerätetyp und Ladezeit – ohne deine Produktauswahl oder sonstige Eingaben. Dabei wird deine IP-Adresse von Cloudflare verarbeitet, aber nicht gespeichert (${ext('Datenschutzhinweise von Cloudflare', 'https://www.cloudflare.com/privacypolicy/')}).</p>
       <p class="note">Status auf diesem Gerät: <b>${!/github\.io$/.test(location.hostname) ? 'nur auf der veröffentlichten Seite aktiv' : !statsOn() ? 'abgeschaltet' + (navigator.doNotTrack === '1' || navigator.globalPrivacyControl ? ' (Browser sendet „Do Not Track“)' : '') : cfStatus === 'blockiert' ? 'blockiert – vermutlich durch einen Werbe- oder Tracking-Blocker' : cfStatus}</b></p>
-      <div class="markrow"><button class="btn ghost" data-act="stats">${statsOn() ? 'Statistik für dieses Gerät abschalten' : 'Statistik für dieses Gerät erlauben'}</button></div>
+      <div class="markrow"><button class="btn ghost" data-act="stats">${statsOn() ? 'Statistik für dieses Gerät abschalten' : 'Statistik für dieses Gerät erlauben'}</button></div>`}
       <p>Passwort-Check: Dein Passwort wird nicht gesendet und nicht gespeichert. Nur die ersten 5 Zeichen seines SHA-1-Prüfwerts gehen an Have I Been Pwned (k-Anonymität); verglichen wird lokal.</p>
-      <p>Nur in deinem Browser gespeichert, nie gesendet: deine Produktauswahl, eigene Suchbegriffe und wann du zuletzt reingeschaut hast. Löschen geht über die Website-Daten des Browsers.</p>
-      <p>Die Seite und alle Meldungen liefert GitHub Pages aus; GitHub führt dabei eigene Zugriffsprotokolle. Deine Auswahl verlässt das Gerät nicht – gefiltert wird im Browser. Externe Links (Hersteller, BSI, CVE) öffnen fremde Seiten mit eigenen Datenschutzregeln.</p></section>
+      <p>Nur ${NATIVE ? 'auf deinem Gerät' : 'in deinem Browser'} gespeichert, nie gesendet: deine Produktauswahl, eigene Suchbegriffe und wann du zuletzt reingeschaut hast. Löschen geht ${NATIVE ? 'unten mit „Zurücksetzen“ oder indem du die App entfernst' : 'über die Website-Daten des Browsers'}.</p>
+      <p>${NATIVE ? 'Alle Meldungen liefert GitHub aus' : 'Die Seite und alle Meldungen liefert GitHub Pages aus'}; GitHub führt dabei eigene Zugriffsprotokolle. Deine Auswahl verlässt das Gerät nicht – gefiltert wird ${NATIVE ? 'auf dem Gerät' : 'im Browser'}. Externe Links (Hersteller, BSI, CVE) öffnen fremde Seiten mit eigenen Datenschutzregeln.</p></section>
     <section class="box"><h2>Datenstand</h2>
       <dl><dt>Aktualisiert</dt><dd>${new Date(m.generated).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })} Uhr</dd>
         <dt>KEV-Version</dt><dd>${esc(m.kevVersion)}</dd>
         <dt>Meldungen</dt><dd>${m.counts.total} (${m.counts.exploited} aktiv angegriffen, ${m.counts.critical} kritisch, ${m.counts.high} schwer)</dd>
         <dt>Angriffsrisiko</dt><dd>${m.epssDay ? `für ${m.counts.epss ?? 0} Meldungen, Stand ${new Date(m.epssDay + 'T12:00:00').toLocaleDateString('de-DE')}` : 'wird beim nächsten Abgleich ergänzt'}</dd>
-        <dt>BSI-Verweise</dt><dd>${m.counts.wid ?? 0} Meldungen</dd></dl></section>
+        ${srcBlocked('bsi') ? '' : `<dt>BSI-Verweise</dt><dd>${m.counts.wid ?? 0} Meldungen</dd>`}</dl></section>
     ${TOUCH ? '' : `<section class="box"><h2>Tastenkürzel</h2><dl><dt>E</dt><dd>Meldung als erledigt markieren / wieder öffnen</dd><dt>P</dt><dd>Meldung anheften / lösen</dd><dt>J / K</dt><dd>Nächste / vorige Karte</dd><dt>Enter</dt><dd>Karte öffnen</dd><dt>Esc</dt><dd>Detail schließen</dd><dt>/</dt><dd>Suche</dd></dl></section>`}
     <section class="box"><h2>Ansicht</h2><p>${state.expert ? 'Experten-Ansicht: alle Kennzahlen (Stufe, Angriffsrisiko, Angriffscode, Version) direkt auf den Karten.' : 'Einfache Ansicht: pro Meldung nur Symbol, Titel und was zu tun ist. Details stehen in der Meldung.'}</p>
       <div class="markrow"><button class="btn ghost" data-act="expert">${state.expert ? 'Zur einfachen Ansicht' : 'Zur Experten-Ansicht'}</button></div></section>
@@ -991,7 +1003,7 @@ function detailHtml(it) {
     <p class="note">Erklärung automatisch vereinfacht. Maßgeblich sind die Angaben des Herstellers.</p>
     ${markBtns(it.id)}
     ${it.na ? '' : prodAckHtml(myProducts(it)[0])}
-    ${navigator.share ? '<button class="btn ghost wide" data-act="share">Meldung teilen</button>' : ''}</div>`;
+    ${NATIVE || navigator.share ? '<button class="btn ghost wide" data-act="share">Meldung teilen</button>' : ''}</div>`;
 }
 function groupHtml(key) {
   if (!REG.has(key)) { VIEWS.home(); VIEWS.all(); } // z. B. nach Neuladen
@@ -1364,7 +1376,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act;
   if (act === 'back') { history.length > 1 ? history.back() : (location.hash = '#' + tab); return; }
-  if (act === 'share') { const it = state.byId.get(decodeURIComponent(location.hash.slice(3))); navigator.share({ title: titleDe(it), text: teaser(it), url: location.href }).catch(() => {}); return; }
+  if (act === 'share') { const it = state.byId.get(decodeURIComponent(location.hash.slice(3))); const d = { title: titleDe(it), text: teaser(it), url: NATIVE ? 'https://squaredp.github.io/it-sicherheitsradar/' + location.hash : location.href }; (NATIVE ? NATIVE.share(d) : navigator.share(d)).catch(() => {}); return; }
   if (act === 'showAck') state.showAck = !state.showAck;
   if (act === 'showNo') state.showNo = !state.showNo;
   if (act === 'homeAll') state.homeAll = !state.homeAll;
@@ -1507,7 +1519,7 @@ addEventListener('hashchange', route);
 
 // ---- Start -----------------------------------------------------------------
 const RAW = 'https://raw.githubusercontent.com/SquaredP/it-sicherheitsradar/data/';
-const DATA_BASE = /github\.io$/.test(location.hostname) || new URLSearchParams(location.search).has('raw') ? RAW : 'data/';
+const DATA_BASE = NATIVE || /github\.io$/.test(location.hostname) || new URLSearchParams(location.search).has('raw') ? RAW : 'data/';
 // Daten werden zusätzlich im Browser-Cache abgelegt: der nächste Start zeigt sofort den letzten Stand und aktualisiert dann im Hintergrund
 const DCACHE = 'sr-data-1';
 const getJ = async (u, strict) => {
@@ -1589,7 +1601,7 @@ if (statsOn()) loadStats();
 // ---- Nach unten ziehen = neu laden ----------------------------------------------
 // Im Browser übernimmt das der Browser selbst (lädt die Seite neu). Als Homescreen-App
 // (ohne eigene Geste) holen wir die Daten frisch und zeigen den Fortschritt oben an.
-const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || !!NATIVE;
 async function pullRefresh() {
   const ptr = $('#ptr'); ptr.classList.add('spin');
   let n = -1;
@@ -1629,6 +1641,7 @@ let lastCheck = Date.now(), lastInput = Date.now(), appTag = null, appUpdate = f
 const idle = () => $('#sheet').hidden && !document.activeElement?.closest?.('input, select, textarea') && Date.now() - lastInput > 60000;
 
 async function checkApp() { // neue App-Version auf GitHub Pages?
+  if (NATIVE) return; // die App wird über den Store aktualisiert
   try {
     const r = await fetch('./', { method: 'HEAD', cache: 'no-cache' });
     const tag = r.headers.get('etag') || r.headers.get('last-modified');
@@ -1672,4 +1685,4 @@ function autoRefresh() {
 }
 load();
 // Schneller Start bei späteren Aufrufen: App-Dateien aus dem Speicher (siehe sw.js)
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if (!NATIVE && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

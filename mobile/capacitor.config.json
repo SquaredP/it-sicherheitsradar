@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.squaredp.itsicherheitsradar",
+  "appName": "IT-Sicherheitsradar",
+  "webDir": "www",
+  "backgroundColor": "#0f1b2d",
+  "ios": { "contentInset": "never", "limitsNavigationsToAppBoundDomains": false }
+}

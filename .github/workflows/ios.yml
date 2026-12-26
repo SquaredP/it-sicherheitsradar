@@ -1,0 +1,49 @@
+name: iOS-App bauen und testen
+# Baut die App ohne Signatur, startet sie im iPhone-Simulator, prüft die Funktionen und legt Bildschirmfotos als Artefakt ab
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/ios.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ios
+  cancel-in-progress: true
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - run: npm run test-www && npx cap sync ios
+      - name: App bauen (Simulator)
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Im Simulator starten und prüfen
+        run: |
+          mkdir -p shots
+          UDID=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0));const a=Object.entries(d.devices).filter(([k])=>/iOS/.test(k)).sort((x,y)=>y[0].localeCompare(x[0],"en",{numeric:true})).flatMap(([,l])=>l).filter(x=>/^iPhone \d+( Pro)?$/.test(x.name));console.error(a[0].name);console.log(a[0].udid)')
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b > /dev/null
+          APP=build/Build/Products/Debug-iphonesimulator/App.app
+          ls "$APP" | head -30
+          xcrun simctl install "$UDID" "$APP"
+          (xcrun simctl launch --console-pty "$UDID" io.github.squaredp.itsicherheitsradar > shots/log.txt 2>&1 &)
+          warte() { for i in $(seq 1 90); do grep -q "$1" shots/log.txt && return 0; sleep 1; done; echo "Nicht erreicht: $1"; return 1; }
+          sleep 2; xcrun simctl io "$UDID" screenshot shots/0-start.png
+          warte 'SR-TEST' || { xcrun simctl io "$UDID" screenshot shots/fehler.png; tail -60 shots/log.txt; exit 1; }
+          xcrun simctl io "$UDID" screenshot shots/1-home.png
+          for v in all trend apps info detail; do warte "SR-ANSICHT $v"; sleep 5; xcrun simctl io "$UDID" screenshot "shots/2-$v.png"; done
+          grep -E 'SR-|rror' shots/log.txt | cut -c1-600
+          ! grep -q 'SR-FEHLER' shots/log.txt
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: { name: simulator, path: mobile/shots, retention-days: 14 }

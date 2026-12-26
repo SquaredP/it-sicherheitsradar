@@ -1416,6 +1416,10 @@ const slim = it => {
   for (const f of ['epss', 'epssPct', 'why', 'eco', 'xp', 'xs']) if (it[f] != null) o[f] = it[f];
   if (it.src === 'kev' && it.pub && it.pub !== '-') o.pub = it.pub;
   if (it.na) o.na = 1;
+  if (it.level === 1 && it.src !== 'kev' && it.why) { // weitere Quellen für den Angriff, bestätigte zuerst (für abgeschaltete Quellen)
+    const ws = [it.ssvc === 'active' && 'cisa', ...EX_WHY.filter(k => k !== 'vulncheck'), 'vulncheck'].filter(k => k && k !== it.why && (k === 'cisa' || it.refs?.some(r => r.s === k && r.ex)));
+    if (ws.length) o.ws = ws;
+  }
   if (it.exploited) o.exploited = true; if (it.ransomware) o.ransomware = true;
   if (it.products.length) { // kompakt: doppelte Namen und Varianten mit gleichem Bereich weglassen
     const ver = (it.ver ?? []).filter((e, i, all) => !all.some((f, j) => j !== i && f[0] && e[0] !== f[0] && e[0].startsWith(f[0]) && f[1] === e[1] && f[2] === e[2] && f[3] === e[3]));
