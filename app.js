@@ -224,7 +224,7 @@ function simpleCard(e) {
     const name = grpName(e).replace(/ \(.*\)$/, ''); title = `${name}: ${its.length} ${lv === 1 ? 'mit Angriffen' : 'Lücken'}`; todo = lv === 1 ? 'Prüfe, ob du eines davon nutzt' : doWhat(lv, name); fresh = its.some(isNew);
   } else {
     const it = e.it; its = [it]; key = it.id; ids = [key]; href = '#d=' + encodeURIComponent(key); lv = it.level;
-    icon = catIcon(myProducts(it)[0] ?? it.products[0]); const name = shortName(it);
+    icon = catIcon(myProducts(it)[0] ?? it.products[0]); const name = myProducts(it)[0] === 'wpplugins' ? 'WordPress' : shortName(it);
     const comp = compOf(it, name);
     title = INCIDENT[it.src] ? `${INCIDENT[it.src].name}: ${it.src === 'ionoscra' ? 'Sicherheitsmeldung' : it.src === 'nabu' ? 'Störung (Sicherheit)' : 'Sicherheitsupdate'}` : `${comp ? `${name} · ${comp}` : name}: ${lv === 1 ? (reported(it) ? 'Angriffe gemeldet' : 'wird angegriffen') : lv === 2 ? 'kritische Lücke' : 'Sicherheitslücke'}`;
     todo = it.src === 'nabu' ? 'Statusseite lesen' : it.src === 'ionoscra' ? 'Meldung lesen und Hinweise befolgen' : it.na ? 'Vom Anbieter behoben – nichts zu tun' : doWhat(lv, name); fresh = isNew(it); if (it.na) e.na = true;
@@ -299,7 +299,7 @@ function viewHome() {
   const sOpen = myS.filter(x => !state.ack.has('s:' + x.id) && !state.pin.has('s:' + x.id));
   const sPinned = myS.filter(x => state.pin.has('s:' + x.id)).map(sEntry);
   const sAcked = myS.filter(x => state.ack.has('s:' + x.id) && !state.pin.has('s:' + x.id)).map(sEntry);
-  const urgent = e => (e.t === 'scam' ? 1 : e.t === 'breach' ? (e.level === 1 ? 0 : 1) : e.level === 1 && daysAgo(e.date) <= 14 ? (e.t === 'one' && reported(e.it) ? 0.5 : 0) : 1);
+  const urgent = e => (e.t === 'scam' ? 1 : e.t === 'breach' ? (e.level === 1 ? 0 : 1) : e.level === 1 && daysAgo(e.date) <= 14 ? ((e.t === 'one' ? reported(e.it) : e.t === 'grp' && e.items.every(reported)) ? 0.5 : 0) : 1);
   const byDate = (a, b) => b.date.localeCompare(a.date) || a.level - b.level;
   const byUrg = state.homeSort === 'date' ? byDate : (a, b) => urgent(a) - urgent(b) || a.level - b.level || b.date.localeCompare(a.date);
   const list = [...entries(openItems, true, 'm'), ...bOpen.filter(b => !bNew(b)).map(bEntry), ...sOpen.filter(x => !sNew(x)).map(sEntry)].sort(byUrg);
@@ -684,7 +684,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
-  { v: '3.1.1', d: '2026-12-26', n: ['Behoben: Rund 780 Lücken fehlten, die meisten aus dem Dezember. Ihr Schweregrad wurde erst nach der Veröffentlichung nachgetragen und die App hatte sie da schon aussortiert. Sie sind nachgeladen, künftige Nachträge werden übernommen', 'Behoben: Chrome-Updates vom 15. und 17. Dezember fehlten, weil Google die Lückenliste später ergänzt. Chrome-, Apple- und Fortinet-Meldungen werden jetzt drei Wochen lang erneut gelesen', 'Geänderte Schweregrade und Versionsangaben werden übernommen, zurückgezogene Lücken entfernt', 'WordPress: Plugins und Themes sind ein eigener Eintrag unter „Meins“; kritische und angegriffene Lücken werden auch erkannt, wenn „WordPress“ nicht im Namen steht, und Angriffe stehen in einer gemeinsamen Karte', 'Stabiler: Fällt eine Quelle kurz aus, läuft die Aktualisierung mit dem letzten Stand weiter', 'Info: Quellen, die nicht aktiv oder gerade nicht erreichbar sind, sind gekennzeichnet'] },
+  { v: '3.1.2', d: '2026-12-26', n: ['Behoben: Rund 780 Lücken fehlten, die meisten aus dem Dezember. Ihr Schweregrad wurde erst nach der Veröffentlichung nachgetragen und die App hatte sie da schon aussortiert. Sie sind nachgeladen, künftige Nachträge werden übernommen', 'Behoben: Chrome-Updates vom 15. und 17. Dezember fehlten, weil Google die Lückenliste später ergänzt. Chrome-, Apple- und Fortinet-Meldungen werden jetzt drei Wochen lang erneut gelesen', 'Geänderte Schweregrade und Versionsangaben werden übernommen, zurückgezogene Lücken entfernt', 'WordPress: Plugins und Themes sind ein eigener Eintrag unter „Meins“; kritische und angegriffene Lücken werden auch erkannt, wenn „WordPress“ nicht im Namen steht, und Angriffe stehen in einer gemeinsamen Karte', 'Stabiler: Fällt eine Quelle kurz aus, läuft die Aktualisierung mit dem letzten Stand weiter', 'Info: Quellen, die nicht aktiv oder gerade nicht erreichbar sind, sind gekennzeichnet'] },
   { v: '3.0', d: '2026-12-12', n: ['Neue Quellen: IONOS Cloud (Schwachstellenregister), STACKIT (Statusseite, nur Einträge mit Sicherheitsbezug) und die Pflicht-Meldeseite von IONOS nach dem EU Cyber Resilience Act', 'Neu im Katalog: IONOS Cloud und STACKIT (Cloud-Dienste), IONOS für Hosting, E-Mail und Website'] },
   { v: '2.9', d: '2026-12-12', n: ['Sicherheit: Inhaltsrichtlinie (Content Security Policy) – die Seite darf nur noch eigene Skripte und die Statistik von Cloudflare laden und nur mit GitHub, Have I Been Pwned (Passwort-Check) und Cloudflare sprechen', 'Datenschutz: Beim Abruf von Daten wird keine Herkunftsseite (Referrer) mehr mitgeschickt', 'Workflow: verwendete GitHub Actions auf feste Versionen gepinnt, automatische Aktualisierung per Dependabot'] },
   { v: '2.8', d: '2026-12-12', n: ['Rote Zahl an „Für mich“: Anzahl offener „Sofort handeln“-Meldungen der letzten 30 Tage; als Homescreen-App auch am App-Symbol, wo das Gerät es unterstützt'] },
@@ -1006,7 +1006,7 @@ function groupHtml(key) {
     <section class="box act"><h2>Was soll ich tun?</h2><p>${g.pid === 'wpplugins' ? 'Prüfe in der Liste unten, ob du eines der Plugins oder Themes nutzt. Wenn ja: sofort aktualisieren. Alles andere betrifft dich nicht.' : 'Installiere das aktuelle Update – damit sind in der Regel alle diese Lücken auf einmal geschlossen.'}</p>${p?.upd ? `<p><b>So geht’s:</b> ${esc(p.upd)}</p>` : ''}</section>
     ${markBtns(key)}
     ${prodAckHtml(g.pid)}
-    <div class="sec"><h2>Einzelne Lücken</h2><span>${items.filter(i => i.level === 2).length} kritisch</span></div>
+    <div class="sec"><h2>Einzelne Lücken</h2><span>${g.level === 1 ? items.length : `${items.filter(i => i.level === 2).length} kritisch`}</span></div>
     <div class="list one">${items.sort((a, b) => a.level - b.level || (b.epss ?? 0) - (a.epss ?? 0) || (b.cvss || 0) - (a.cvss || 0)).map(it => cardHtml({ t: 'one', it })).join('')}</div></div>`;
 }
 

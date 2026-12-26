@@ -819,7 +819,8 @@ try {
     const u = (e.link ?? []).find(l => l.rel === 'alternate')?.href ?? 'https://chromereleases.googleblog.com/';
     const ver = txt.match(/\b(\d{3}\.0\.\d{4}\.\d+)/)?.[1] ?? '';
     // Der Feed liefert manchmal eine alte Fassung ohne Lückenliste -> dann die Beitragsseite lesen
-    if (!/CVE-\d{4}-\d+/.test(txt) && pub >= back) { try { txt = strip(await getText(u, { headers: { 'User-Agent': 'Mozilla/5.0 (IT-Sicherheitsradar; +https://github.com/SquaredP/it-sicherheitsradar)' } })); } catch { /* nächster Lauf */ } if (!/CVE-\d{4}-\d+/.test(txt)) empty.push(d); }
+    const LIST = /\b(Critical|High|Medium|Low)\s+CVE-\d{4}-\d+/;
+    if (!LIST.test(txt) && pub >= back) { try { txt = strip(await getText(u, { headers: { 'User-Agent': 'Mozilla/5.0 (IT-Sicherheitsradar; +https://github.com/SquaredP/it-sicherheitsradar)' } })); } catch { /* nächster Lauf */ } if (!LIST.test(txt)) { empty.push(d); console.log('Chrome ohne Lückenliste:', d, title, u, txt.length, '|', txt.slice(Math.max(0, txt.search(/CVE-|security fix/i) - 80)).slice(0, 260)); } }
     const inWild = new Set(txt.match(/exploit for (CVE-\d{4}-\d+)[^.]{0,40}exists in the wild/gi)?.map(x => x.match(/CVE-\d{4}-\d+/)[0]) ?? []);
     for (const m of txt.matchAll(/\b(Critical|High|Medium|Low)\s+(CVE-\d{4}-\d+):\s*([^.\[]{3,120})/g)) {
       const [, sv, cve, what] = m, imp = sv.toLowerCase(), exp = inWild.has(cve);
