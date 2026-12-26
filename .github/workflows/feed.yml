@@ -17,17 +17,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Daten-Branch holen
         run: |
-          git fetch --depth=1 origin data && git worktree add out origin/data || mkdir -p out
+          # Nur wenn es den Branch wirklich nicht gibt, leer beginnen – sonst würde ein Netzfehler alle Daten überschreiben
+          for i in 1 2 3 4 5; do
+            if git fetch --depth=1 origin data; then git worktree add out origin/data; exit 0; fi
+            sleep $((i * 10))
+          done
+          rc=0; git ls-remote --exit-code origin refs/heads/data > /dev/null || rc=$?
+          if [ "$rc" = "2" ]; then mkdir -p out; else echo "Daten-Branch nicht erreichbar, Abbruch"; exit 1; fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       # Einmalig: vollständige CVE-Liste (2025/2026) für den 12-Monats-Nachlauf
-      - name: CVE-Liste für Nachlauf holen (nur beim ersten Mal)
+      - name: CVE-Liste für Nachlauf holen (nur bei neuer Fassung)
         run: |
-          if [ "$(node -e 'try{console.log(require("./out/feed.json").meta.cveBase??0)}catch{console.log(0)}')" = "0" ]; then
-            git clone -q --depth 1 --filter=blob:none --sparse https://github.com/CVEProject/cvelistV5 /tmp/cvelist
-            git -C /tmp/cvelist sparse-checkout set cves/2025 cves/2026
-            echo "CVE_DIR=/tmp/cvelist/cves" >> "$GITHUB_ENV"
+          if [ "$(node -e 'try{console.log(require("./out/feed.json").meta.cveBase??0)}catch{console.log(0)}')" -lt 2 ]; then
+            # Misslingt das Klonen, läuft die Aktualisierung normal weiter; der nächste Lauf versucht es erneut
+            if git clone -q --depth 1 --filter=blob:none --sparse https://github.com/CVEProject/cvelistV5 /tmp/cvelist \
+              && git -C /tmp/cvelist sparse-checkout set cves/2025 cves/2026; then
+              echo "CVE_DIR=/tmp/cvelist/cves" >> "$GITHUB_ENV"
+            else echo "::warning::CVE-Liste nicht geklont"; fi
           fi
       - run: node scripts/build-feed.mjs
         env:
@@ -44,7 +52,11 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -q -m "Daten $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
+          for i in 1 2 3; do
+            timeout 180 git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data && exit 0
+            sleep $((i * 10))
+          done
+          exit 1
       # GitHub führt Zeitpläne nur „nach Möglichkeit“ aus und lässt viele Läufe ausfallen.
       # Darum stößt jeder Lauf nach einer Pause selbst den nächsten an (ca. alle 15 Min.).
       # Abschalten: Repository-Variable FEED_CHAIN=off (Settings → Secrets and variables → Actions → Variables).

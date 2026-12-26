@@ -24,6 +24,13 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 - Kein Konto, keine Cookies – Auswahl und Markierungen bleiben im Browser; anonyme Statistik per Cloudflare Web Analytics (abschaltbar)
 
 
+## Verlässlichkeit der Daten
+
+- **Nachträge:** Hersteller ergänzen Meldungen oft später. Geänderte CVE-Datensätze werden immer neu bewertet; Chrome wird 21 Tage lang bei jedem Lauf, Apple und Fortinet 21 Tage lang täglich neu gelesen.
+- **WordPress-Plugins** werden über die Meldestelle (WPScan, Wordfence, Patchstack) erkannt; zugeordnet werden nur kritische (CVSS ab 9) und angegriffene Lücken.
+- **Ausfälle:** Ist eine Quelle nicht erreichbar, bleibt ihr letzter Stand. Unter „Info → Datenquellen“ sind solche und noch nicht aktivierte Quellen gekennzeichnet.
+- **Schutz vor Datenverlust:** Kann der Branch `data` nicht geladen werden oder bricht der Bestand um mehr als 30 % ein, wird nichts veröffentlicht.
+
 ## Sicherheit & Datenschutz
 
 - **Keine Nutzerdaten auf Servern:** Auswahl, Markierungen und Suchbegriffe bleiben im Browser (localStorage). Alle Geräte laden dieselben Dateien, daraus lässt sich nicht ablesen, wer was nutzt.
@@ -49,7 +56,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | Quelle | Lizenz / Bedingungen | Verwendung |
 |---|---|---|
 | [CISA KEV](https://github.com/cisagov/kev-data) | CC0 1.0 | aktiv ausgenutzte Lücken |
-| [CVE-Liste](https://github.com/CVEProject/cvelistV5) | [CVE Terms of Use](https://www.cve.org/Legal/TermsOfUse) | Lücken, Schweregrad, Versionen; 12-Monats-Rückblick einmalig aus der vollständigen Liste (der Workflow klont dafür `cves/2025` und `cves/2026`) |
+| [CVE-Liste](https://github.com/CVEProject/cvelistV5) | [CVE Terms of Use](https://www.cve.org/Legal/TermsOfUse) | Lücken, Schweregrad, Versionen; Änderungen (nachgetragener CVSS-Wert, Rücknahme) werden laufend übernommen; 12-Monats-Rückblick einmalig aus der vollständigen Liste (der Workflow klont dafür `cves/2025` und `cves/2026`) |
 | [FIRST EPSS](https://www.first.org/epss) | frei, Quellenangabe | Angriffswahrscheinlichkeit |
 | [GitHub Advisory Database](https://github.com/github/advisory-database) | CC BY 4.0 | Open-Source-Pakete |
 | [Red Hat Security Data](https://access.redhat.com/security/data) | CC BY 4.0 | Einstufung, Errata |

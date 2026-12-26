@@ -349,3 +349,5 @@ details.box>summary{cursor:pointer;font-weight:600}
 .verrow .bulkack{margin-top:10px}
 
 .tabs b.urgent{background:var(--l1);color:#fff}
+
+.src .srcnote{color:var(--l2);font-weight:600}

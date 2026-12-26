@@ -44,7 +44,10 @@ const matchProducts = (vendor, names, eco = []) => {
 const GENERIC = /^(multiple products|n\/a|unknown|)$/i;
 const matchItem = it => {
   const names = it.aff?.length ? it.aff : [it.product];
-  return matchProducts(it.vendor, names.every(n => GENERIC.test(n)) ? [it.title] : names.concat(it.src === 'kev' && /multiple/i.test(it.product) ? [it.title] : []), it.eco ?? []);
+  const ids = matchProducts(it.vendor, names.every(n => GENERIC.test(n)) ? [it.title] : names.concat(it.src === 'kev' && /multiple/i.test(it.product) ? [it.title] : []), it.eco ?? []);
+  // Plugins und Themes nennen „WordPress“ oft nicht: Zuordnung über die Meldestelle, nur kritische und angegriffene
+  if (it.wp && !ids.includes('wordpress') && (it.cvss >= 9 || it.level === 1)) ids.push('wordpress');
+  return ids;
 };
 
 const clean = (s, max = 1200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -59,7 +62,14 @@ const items = new Map();
 const put = it => { it.seen = oldById.get(it.id)?.seen ?? (it.date < new Date(now - 3 * DAY).toISOString().slice(0, 10) ? it.date + 'T00:00:00.000Z' : now.toISOString()); items.set(it.id, it); };
 
 // ---- 1) CISA KEV -----------------------------------------------------------
-const kev = await getJson(KEV_URL);
+// Antwortet GitHub nicht, bleiben die bekannten KEV-Einträge stehen – der Lauf bricht nicht ab
+let kev;
+try { kev = await getJson(KEV_URL, 4); }
+catch (e) {
+  console.warn('CISA KEV nicht geladen, vorheriger Stand bleibt:', e.message);
+  kev = { vulnerabilities: [], catalogVersion: oldMeta.kevVersion, dateReleased: oldMeta.kevReleased };
+  for (const i of old.items) if (i.src === 'kev' && i.date >= new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10)) items.set(i.id, i);
+}
 const kevFrom = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
 for (const v of kev.vulnerabilities) {
   if (v.dateAdded < kevFrom) continue;
@@ -87,6 +97,20 @@ const baseLevel = it => it.base ?? (it.cvss >= 9 ? 2 : 3);
 
 let since = old.meta.cveSince ?? new Date(now - FIRST_RUN_DAYS * DAY).toISOString();
 let newest = since, scanned = 0, failed = 0;
+const retry = [];
+// Bekannte Lücke mit dem geänderten CVE-Datensatz abgleichen (Schweregrad, Versionen, Rücknahme)
+function refresh(known, rec) {
+  if (rec?.cveMetadata?.state === 'REJECTED') { items.delete(known.id); return; }
+  known.ssvc = ssvcOf(rec); known.na = naOf(rec);
+  const it = fromCve(rec, true); if (!it) return;
+  if (it.wp) known.wp = it.wp;
+  if (known.src !== 'cve') { if (known.cvss == null && it.cvss) known.cvss = it.cvss; return; }
+  for (const k of ['cvss', 'vendor', 'product', 'title', 'desc', 'cwes', 'links', 'aff', 'ver']) known[k] = it[k];
+  known.products = matchItem(known);
+  // Grundstufe neu; Aufwertungen (Angriffe, EPSS, Angriffscode) setzen die späteren Schritte wieder
+  if (known.level !== 1) { known.level = baseLevel(known); delete known.why; }
+  if (it.cvss && it.cvss < 7 && !known.products.some(p => ALL_SEV.has(p))) known.low = 1; else delete known.low;
+}
 try {
   const log = await getJson(DELTA_URL);
   const todo = new Map();
@@ -94,17 +118,19 @@ try {
     if (d.fetchTime <= since) continue;
     if (d.fetchTime > newest) newest = d.fetchTime;
     for (const n of d.new ?? []) if (!items.has(n.cveId) && /^https:\/\/raw\.githubusercontent\.com\/CVEProject\/cvelistV5\//.test(n.githubLink)) todo.set(n.cveId, n.githubLink);
-    for (const n of d.updated ?? []) if (items.has(n.cveId) && /^https:\/\/raw\.githubusercontent\.com\/CVEProject\/cvelistV5\//.test(n.githubLink)) todo.set(n.cveId, n.githubLink);
+    // Auch unbekannte: der CVSS-Wert wird oft erst Stunden oder Tage später nachgetragen
+    for (const n of d.updated ?? []) if ((items.has(n.cveId) || +n.cveId.slice(4, 8) >= +keepFrom.slice(0, 4)) && /^https:\/\/raw\.githubusercontent\.com\/CVEProject\/cvelistV5\//.test(n.githubLink)) todo.set(n.cveId, n.githubLink);
   }
+  for (const [id, u] of old.meta.cveRetry ?? []) if (!todo.has(id)) todo.set(id, u);
   const queue = [...todo.entries()];
   scanned = queue.length;
   const worker = async () => {
     for (let e; (e = queue.pop());) {
       try {
         const rec = await getJson(e[1], 2), known = items.get(e[0]);
-        if (known) { known.ssvc = ssvcOf(rec); known.na = naOf(rec); continue; }
-        const it = fromCve(rec); if (it) put(it);
-      } catch { failed++; }
+        if (known) { refresh(known, rec); continue; }
+        const it = fromCve(rec); if (it && it.date >= keepFrom) put(it);
+      } catch { failed++; retry.push(e); }
     }
   };
   await Promise.all(Array.from({ length: 12 }, worker));
@@ -118,25 +144,26 @@ try {
 // Der frühere Nachlauf über die NVD war lückenhaft (NVD-Rückstau). Der Workflow klont dafür
 // einmalig cves/2025 und cves/2026 aus cvelistV5 und setzt CVE_DIR.
 let cveBase = old.meta.cveBase ?? 0;
-if (process.env.CVE_DIR && cveBase < 1) {
+if (process.env.CVE_DIR && cveBase < 2) {
   const { readdirSync, readFileSync } = await import('node:fs');
   const from = new Date(now - KEV_DAYS * DAY).toISOString().slice(0, 10);
-  let files = 0, added = 0;
+  let files = 0, added = 0, upd = 0;
   const walk = dir => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = dir + '/' + e.name;
       if (e.isDirectory()) { walk(p); continue; }
       if (!e.name.endsWith('.json')) continue;
       files++;
-      const id = e.name.slice(0, -5); if (items.has(id)) continue;
+      const id = e.name.slice(0, -5);
       const s = readFileSync(p, 'utf8');
+      if (items.has(id)) { try { refresh(items.get(id), JSON.parse(s)); upd++; } catch { /* defekter Datensatz */ } continue; }
       const dp = (s.match(/"datePublished":\s*"([^"]+)"/) ?? [])[1];
       if (!dp || dp.slice(0, 10) < from) continue;
       try { const it = fromCve(JSON.parse(s)); if (it) { put(it); added++; } } catch { /* defekter Datensatz */ }
     }
   };
-  try { for (const y of readdirSync(process.env.CVE_DIR).filter(y => /^\d{4}$/.test(y))) walk(process.env.CVE_DIR + '/' + y); cveBase = 1; } catch (e) { console.warn('CVE-Nachlauf:', e.message); }
-  console.log(`CVE-Nachlauf aus der CVE-Liste: ${files} Datensätze geprüft, ${added} übernommen`);
+  try { for (const y of readdirSync(process.env.CVE_DIR).filter(y => /^\d{4}$/.test(y))) walk(process.env.CVE_DIR + '/' + y); if (files > 100000) cveBase = 2; } catch (e) { console.warn('CVE-Nachlauf:', e.message); }
+  console.log(`CVE-Nachlauf aus der CVE-Liste: ${files} Datensätze geprüft, ${added} übernommen, ${upd} abgeglichen`);
 }
 
 // ---- Einmaliger Rückblick (12 Monate) für Produkte mit allSev+nvdKeyword, z. B. ServiceNow
@@ -219,7 +246,8 @@ function fromCve(rec, exploited = false) {
   if (!desc || /^rejected|\*\* ?reject/i.test(desc)) return null;
   const affAll = [...new Set(aff.map(a => na(a.product)).filter(Boolean))].slice(0, 15);
   const ver = verOf(cna);
-  const products = matchItem({ vendor, product, aff: affAll, title: clean(cna.title, 240), src: 'cve' });
+  const wp = (/^(WPScan|Wordfence|Patchstack)$/i.test(rec.cveMetadata.assignerShortName ?? '') && /wordpress|wp-content|wpscan|\bplugin\b/i.test(desc + ' ' + (cna.title ?? ''))) || undefined;
+  const products = matchItem({ vendor, product, aff: affAll, title: clean(cna.title, 240), src: 'cve', wp, cvss, level: exploited ? 1 : 0 });
   // Produkte mit allSev (z. B. ServiceNow): alle Lücken, auch mittlere – sonst ab CVSS 7
   const allSev = products.some(p => ALL_SEV.has(p));
   if (!exploited && cvss < 7 && !allSev) return null;
@@ -231,7 +259,7 @@ function fromCve(rec, exploited = false) {
     vendor, product, title: clean(cna.title, 200), desc: desc.slice(0, 450),
     exploited: false, ransomware: false, due: null, cwes,
     links: (cna.references ?? []).map(r => r.url).filter(u => /^https:\/\//.test(u)).slice(0, 4),
-    aff: affAll, ver, products, ssvc: ssvcOf(rec), na: _na, naChk: 1,
+    aff: affAll, ver, products, wp, ssvc: ssvcOf(rec), na: _na, naChk: 1,
   };
 }
 // CISA-Bewertung (Vulnrichment, CC0) im CVE-Datensatz: Ausnutzung none | poc | active
@@ -737,6 +765,7 @@ const isoOf = t => { const d = new Date(t); return isNaN(d) ? '' : d.toISOString
 // j) Apple-Sicherheitsupdates: Liste der Updates + je Update die CVEs und „may have been exploited“
 try {
   const st = S('apple'); st.seen ??= {}; let n = 0, ex = 0;
+  const todayD = now.toISOString().slice(0, 10), recent = new Date(now - 21 * DAY).toISOString().slice(0, 10);
   const UA = { headers: { 'User-Agent': 'Mozilla/5.0 (IT-Sicherheitsradar; +https://github.com/SquaredP/it-sicherheitsradar)', 'Accept-Language': 'en-US' } };
   const html = await getText('https://support.apple.com/en-us/100100', UA);
   const rows = [...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(m => m[1]);
@@ -746,7 +775,7 @@ try {
     const tds = [...r.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => strip(m[1]).trim());
     if (!a || tds.length < 3) continue;
     const d = isoOf(tds[2] + ' UTC'); if (!d || d < yearAgo.toISOString().slice(0, 10)) continue;
-    const id = a[2]; if (st.seen[id]) continue;
+    const id = a[2]; if (st.seen[id] && !(st.day !== todayD && d >= recent)) continue; // letzte 21 Tage 1× täglich neu (nachgetragene Lücken/Angriffe)
     const name = strip(a[3]).trim().slice(0, 80), u = `https://support.apple.com/en-us/${id}`;
     const page = await getText(u, UA);
     // Abschnitte je Lücke: Text bis zur nächsten CVE-Nummer
@@ -762,14 +791,17 @@ try {
     st.seen[id] = d; n++;
   }
   for (const [k, d] of Object.entries(st.seen)) if (d < yearAgo.toISOString().slice(0, 10)) delete st.seen[k];
+  if (n || rows.length) st.day = todayD;
   stat.apple = `${n} Updates, ${ex} ausgenutzte Lücken`;
 } catch (e) { stat.apple = 'Fehler: ' + e.message; }
 
 // k) Chrome Releases (Google): Stable-Updates mit Einstufung und „exploit … exists in the wild“
 try {
   const st = S('chrome'); let n = 0, created = 0, ex = 0;
-  if (st.v !== 2) { st.v = 2; delete st.since; } // einmalig ganzes Jahr nachladen
-  const since = st.since ?? yearAgo.toISOString(); let newest = since;
+  // Google veröffentlicht den Beitrag oft zuerst ohne Lückenliste -> die letzten 21 Tage immer neu lesen
+  if (st.v !== 3) { st.v = 3; delete st.since; }
+  const back = new Date(now - 21 * DAY).toISOString(), last = st.since ?? yearAgo.toISOString();
+  const since = last < back ? last : back; let newest = last;
   const entries = [];
   for (let start = 1; start < 3000; start += 150) {
     const j = await getJson(`https://chromereleases.googleblog.com/feeds/posts/default/-/Desktop%20Update?alt=json&max-results=150&start-index=${start}`, 2);
@@ -816,9 +848,11 @@ try {
 // m) Fortinet PSIRT (RSS + Advisory-Seite): CVE, Einstufung, „exploited in the wild“
 try {
   const st = S('fortinet'); st.seen ??= {}; let n = 0;
+  const todayF = now.toISOString().slice(0, 10), recentF = new Date(now - 21 * DAY).toISOString().slice(0, 10);
   for (const it of rssItems(await getText('https://www.fortiguard.com/rss/ir.xml'))) {
-    const id = (it.link.match(/FG-IR-\d{2}-\d+/) ?? [])[0]; if (!id || st.seen[id] || !timeLeft()) continue;
-    const d = isoOf(it.date) || now.toISOString().slice(0, 10); if (d < yearAgo.toISOString().slice(0, 10)) continue;
+    const id = (it.link.match(/FG-IR-\d{2}-\d+/) ?? [])[0], d = isoOf(it.date) || now.toISOString().slice(0, 10);
+    if (!id || !timeLeft() || (st.seen[id] && !(st.day !== todayF && d >= recentF))) continue; // letzte 21 Tage 1× täglich neu
+    if (d < yearAgo.toISOString().slice(0, 10)) continue;
     let txt = `${it.title} ${it.desc}`;
     try { txt += ' ' + strip(await getText(`https://www.fortiguard.com/psirt/${id}`)); } catch { /* nur RSS */ }
     const sev = sevDe((txt.match(/Severity\s*:?\s*(Critical|High|Medium|Low)/i) ?? [])[1] ?? '');
@@ -827,7 +861,8 @@ try {
     st.seen[id] = d; n++;
   }
   for (const [k, d] of Object.entries(st.seen)) if (d < yearAgo.toISOString().slice(0, 10)) delete st.seen[k];
-  stat.fortinet = `${n} neue Advisories`;
+  st.day = todayF;
+  stat.fortinet = `${n} gelesene Advisories`;
 } catch (e) { stat.fortinet = 'Fehler: ' + e.message; }
 
 // n) Ivanti (Security-Advisory-Blog, RSS): Verweise auf die Advisories je CVE
@@ -977,7 +1012,8 @@ try {
 // t4) IONOS Cloud: Schwachstellenregister (Markdown-Fassung der Doku) – nur Fakten und Link
 try {
   const md = await getText('https://docs.ionos.com/cloud/security-safeguards/vulnerability-register.md', UAH);
-  const st = S('ionos'); if (st.v !== 2) { st.first = {}; st.v = 2; }
+  const st = S('ionos'); if (st.v !== 3) { if (st.v !== 2) st.first = {}; st.v = 3; for (const [c, l] of Object.entries(R.cves)) R.cves[c] = l.filter(r => r.s !== 'ionos'); }
+  const cell = t => { const x = strip(t ?? '').replace(/space\.vars\.ionos\\*_cloud/g, 'IONOS Cloud').replace(/\s+/g, ' ').trim(); return /^not applicable$/i.test(x) ? '' : x; };
   let n = 0, created = 0;
   for (const line of md.split('\n')) {
     if (!/^\s*\|/.test(line) || !line.includes('](')) continue;
@@ -988,7 +1024,7 @@ try {
     if (u.startsWith('/')) u = 'https://docs.ionos.com' + u;
     u = u.replace(/\.md$/, '');
     const score = parseFloat(c[1]) || null;
-    const status = strip(c[4] ?? ''), resp = strip(c[5] ?? '');
+    const status = cell(c[4]), resp = cell(c[5]);
     const key = u.split('/').pop();
     const dm = status.match(/([A-Z][a-z]+ \d{1,2}, \d{4})/);
     // Datum: aus „Patch Deployed on“; sonst Monat + Jahr aus der Adresse; sonst (laufendes Jahr) erstes Auftauchen
@@ -1349,10 +1385,16 @@ try {
 } catch (e) { console.warn('HIBP nicht geladen:', e.message); }
 
 // ---- 4) Schreiben ------------------------------------------------------------
+for (const it of items.values()) {
+  if (it.wp && it.level === 1 && !it.products.includes('wordpress')) it.products = [...it.products, 'wordpress'];
+  if (it.low && it.level !== 1) items.delete(it.id); // nachträglich unter CVSS 7 eingestuft
+}
+// Schutz vor Datenverlust: bricht der Bestand plötzlich ein, nichts veröffentlichen
+if (old.items.length > 5000 && items.size < old.items.length * 0.7) throw new Error(`Bestand bricht ein: ${old.items.length} -> ${items.size}, Abbruch ohne Veröffentlichung`);
 const list = [...items.values()].sort((a, b) => b.date.localeCompare(a.date) || a.level - b.level || b.id.localeCompare(a.id));
 const feed = {
   meta: {
-    generated: now.toISOString(), cveSince: newest, cveBase, backfilled: [...backfilled], backfillVersion: 2,
+    generated: now.toISOString(), cveSince: newest, cveBase, cveRetry: retry.length ? retry.slice(0, 300) : undefined, srcOff: Object.entries(stat).filter(([, v]) => String(v).startsWith('aus (')).map(([k]) => k), srcErr: Object.entries(stat).filter(([, v]) => String(v).startsWith('Fehler')).map(([k]) => k), backfilled: [...backfilled], backfillVersion: 2,
     epssDay: epssOk && epssFail === 0 ? epssDay : (fullEpss ? old.meta.epssDay ?? null : epssDay),
     kevVersion: kev.catalogVersion, kevReleased: kev.dateReleased,
     counts: { total: list.length, exploited: list.filter(i => i.level === 1).length, critical: list.filter(i => i.level === 2).length, high: list.filter(i => i.level === 3).length, epss: list.filter(i => i.epss != null).length, wid: list.filter(i => i.wid).length, dev: list.filter(i => i.src === 'ghsa').length, xp: list.filter(i => i.xs).length, moz: list.filter(i => i.src === 'moz').length, chrome: list.filter(i => i.src === 'chrome').length, cloud: list.filter(i => i.src === 'aws' || i.src === 'gcp').length, na: list.filter(i => i.na).length, android: list.filter(i => i.src === 'android').length },
