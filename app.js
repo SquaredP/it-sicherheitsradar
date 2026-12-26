@@ -129,10 +129,15 @@ const REG = new Map();
 const idsOf = key => REG.get(key) ?? (state.byId.has(key) || key.startsWith('b:') || key.startsWith('s:') ? [key] : []);
 const allIn = (set, ids) => ids.length > 0 && ids.every(i => set.has(i));
 function entries(items, mineOnly, prefix = mineOnly ? 'm' : 'a') {
-  const out = [], groups = new Map();
+  const out = [], groups = new Map(); let wpg = null;
   for (const it of items) {
-    if (it.level === 1) { out.push({ t: 'one', it, date: it.date, level: 1 }); continue; }
     const pid = (mineOnly ? myProducts(it)[0] : it.products[0]) || null;
+    // Angegriffene WordPress-Plugins: eine gemeinsame Karte, kaum jemand nutzt alle
+    if (it.level === 1 && pid === 'wpplugins' && mineOnly) {
+      if (!wpg) { wpg = { t: 'grp', key: `${prefix}|${it.date}|wpplugins|1`, pid, items: [], date: it.date, level: 1 }; groups.set(wpg.key, wpg); out.push(wpg); }
+      wpg.items.push(it); continue;
+    }
+    if (it.level === 1) { out.push({ t: 'one', it, date: it.date, level: 1 }); continue; }
     const key = `${prefix}|${it.date}|${pid || it.vendor.toLowerCase() || it.id}`;
     let g = groups.get(key);
     if (!g) { g = { t: 'grp', key, pid, items: [], date: it.date, level: 3 }; groups.set(key, g); out.push(g); }
@@ -216,7 +221,7 @@ function simpleCard(e) {
   } else if (e.t === 'grp') {
     its = e.items; key = e.key; ids = its.map(i => i.id); href = '#g=' + encodeURIComponent(key); lv = e.level;
     const pid = e.pid; icon = catIcon(pid ?? its[0].products[0]);
-    const name = grpName(e).replace(/ \(.*\)$/, ''); title = `${name}: ${its.length} Lücken`; todo = doWhat(lv, name); fresh = its.some(isNew);
+    const name = grpName(e).replace(/ \(.*\)$/, ''); title = `${name}: ${its.length} ${lv === 1 ? 'mit Angriffen' : 'Lücken'}`; todo = lv === 1 ? 'Prüfe, ob du eines davon nutzt' : doWhat(lv, name); fresh = its.some(isNew);
   } else {
     const it = e.it; its = [it]; key = it.id; ids = [key]; href = '#d=' + encodeURIComponent(key); lv = it.level;
     icon = catIcon(myProducts(it)[0] ?? it.products[0]); const name = shortName(it);
@@ -305,7 +310,7 @@ function viewHome() {
   const more = mineAll.length > mine.length && state.homeDays < 365;
   if (!state.expert) {
     const todoList = [...fresh, ...list].sort(byUrg);
-    const urgentN = todoList.filter(e => e.level <= 2).length, n1x = todoList.filter(e => e.level === 1).length, nRep = todoList.filter(e => e.t === 'one' && reported(e.it)).length;
+    const urgentN = todoList.filter(e => e.level <= 2).length, n1x = todoList.filter(e => e.level === 1).length, nRep = todoList.filter(e => e.level === 1 && (e.t === 'one' ? reported(e.it) : e.t === 'grp' && e.items.every(reported))).length;
     const big = urgentN
       ? `<section class="hero ${n1x ? 'l1' : 'l2'} amp"><div><h1>${urgentN === 1 ? '1 Sache zu tun' : `${urgentN} Dinge zu tun`}</h1><p>${n1x ? `${n1x === 1 ? 'Eine davon' : `${n1x} davon`} am besten sofort${nRep ? ` – bei ${nRep === n1x ? (n1x === 1 ? 'dieser' : 'allen') : nRep} sind Angriffe gemeldet, aber noch nicht bestätigt` : ''}.` : 'Nichts davon ist akut gefährlich.'}</p></div></section>`
       : `<section class="hero amp"><div><h1>Alles gut</h1><p>Für deine Auswahl gibt es gerade nichts Dringendes.</p></div></section>`;
@@ -679,7 +684,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
-  { v: '3.1', d: '2026-12-26', n: ['Behoben: Rund 2.000 Lücken fehlten, davon über 1.100 kritische. Ihr Schweregrad wurde erst nach der Veröffentlichung nachgetragen und die App hatte sie da schon aussortiert. Sie sind nachgeladen, künftige Nachträge werden übernommen', 'Behoben: Chrome-Updates vom 15. und 17. Dezember fehlten, weil Google die Lückenliste später ergänzt. Chrome-, Apple- und Fortinet-Meldungen werden jetzt drei Wochen lang erneut gelesen', 'Geänderte Schweregrade und Versionsangaben werden übernommen, zurückgezogene Lücken entfernt', 'WordPress: kritische und angegriffene Lücken in Plugins und Themes werden jetzt zugeordnet, auch wenn „WordPress“ nicht im Namen steht', 'Stabiler: Fällt eine Quelle kurz aus, läuft die Aktualisierung mit dem letzten Stand weiter', 'Info: Quellen, die nicht aktiv oder gerade nicht erreichbar sind, sind gekennzeichnet'] },
+  { v: '3.1.1', d: '2026-12-26', n: ['Behoben: Rund 780 Lücken fehlten, die meisten aus dem Dezember. Ihr Schweregrad wurde erst nach der Veröffentlichung nachgetragen und die App hatte sie da schon aussortiert. Sie sind nachgeladen, künftige Nachträge werden übernommen', 'Behoben: Chrome-Updates vom 15. und 17. Dezember fehlten, weil Google die Lückenliste später ergänzt. Chrome-, Apple- und Fortinet-Meldungen werden jetzt drei Wochen lang erneut gelesen', 'Geänderte Schweregrade und Versionsangaben werden übernommen, zurückgezogene Lücken entfernt', 'WordPress: Plugins und Themes sind ein eigener Eintrag unter „Meins“; kritische und angegriffene Lücken werden auch erkannt, wenn „WordPress“ nicht im Namen steht, und Angriffe stehen in einer gemeinsamen Karte', 'Stabiler: Fällt eine Quelle kurz aus, läuft die Aktualisierung mit dem letzten Stand weiter', 'Info: Quellen, die nicht aktiv oder gerade nicht erreichbar sind, sind gekennzeichnet'] },
   { v: '3.0', d: '2026-12-12', n: ['Neue Quellen: IONOS Cloud (Schwachstellenregister), STACKIT (Statusseite, nur Einträge mit Sicherheitsbezug) und die Pflicht-Meldeseite von IONOS nach dem EU Cyber Resilience Act', 'Neu im Katalog: IONOS Cloud und STACKIT (Cloud-Dienste), IONOS für Hosting, E-Mail und Website'] },
   { v: '2.9', d: '2026-12-12', n: ['Sicherheit: Inhaltsrichtlinie (Content Security Policy) – die Seite darf nur noch eigene Skripte und die Statistik von Cloudflare laden und nur mit GitHub, Have I Been Pwned (Passwort-Check) und Cloudflare sprechen', 'Datenschutz: Beim Abruf von Daten wird keine Herkunftsseite (Referrer) mehr mitgeschickt', 'Workflow: verwendete GitHub Actions auf feste Versionen gepinnt, automatische Aktualisierung per Dependabot'] },
   { v: '2.8', d: '2026-12-12', n: ['Rote Zahl an „Für mich“: Anzahl offener „Sofort handeln“-Meldungen der letzten 30 Tage; als Homescreen-App auch am App-Symbol, wo das Gerät es unterstützt'] },
@@ -997,8 +1002,8 @@ function groupHtml(key) {
   const p = g.pid && state.prod.get(g.pid);
   return `<button class="back" data-act="back">‹ Zurück</button>
     <div class="l-${g.level}"><div class="meta"><span class="badge">${LEVEL[g.level].name}</span><span>${dateDe(date)}</span></div>
-    <h1 id="sheetTitle">${esc(grpName(g))}: ${items.length} neue Sicherheitslücken</h1>${g.pid && !state.sel.has(g.pid) ? `<div class="addmine"><span>Zu Meins hinzufügen:</span><button class="btn ghost" data-act="addProd" data-pid="${g.pid}">+ ${esc(p.name)}</button></div>` : ''}
-    <section class="box act"><h2>Was soll ich tun?</h2><p>Installiere das aktuelle Update – damit sind in der Regel alle diese Lücken auf einmal geschlossen.</p>${p?.upd ? `<p><b>So geht’s:</b> ${esc(p.upd)}</p>` : ''}</section>
+    <h1 id="sheetTitle">${esc(grpName(g))}: ${items.length} ${g.level === 1 && g.pid === 'wpplugins' ? 'Lücken mit Angriffen' : 'neue Sicherheitslücken'}</h1>${g.pid && !state.sel.has(g.pid) ? `<div class="addmine"><span>Zu Meins hinzufügen:</span><button class="btn ghost" data-act="addProd" data-pid="${g.pid}">+ ${esc(p.name)}</button></div>` : ''}
+    <section class="box act"><h2>Was soll ich tun?</h2><p>${g.pid === 'wpplugins' ? 'Prüfe in der Liste unten, ob du eines der Plugins oder Themes nutzt. Wenn ja: sofort aktualisieren. Alles andere betrifft dich nicht.' : 'Installiere das aktuelle Update – damit sind in der Regel alle diese Lücken auf einmal geschlossen.'}</p>${p?.upd ? `<p><b>So geht’s:</b> ${esc(p.upd)}</p>` : ''}</section>
     ${markBtns(key)}
     ${prodAckHtml(g.pid)}
     <div class="sec"><h2>Einzelne Lücken</h2><span>${items.filter(i => i.level === 2).length} kritisch</span></div>
@@ -1344,7 +1349,9 @@ function updBadge() {
   const t = document.querySelector('.tabs a[data-tab=home]'); if (!t || !state.feed) return;
   // Anzahl offener „Sofort handeln“-Meldungen (letzte 30 Tage, nicht erledigt) – auch als Zahl am App-Symbol
   const from = new Date(Date.now() - 30 * DAY).toISOString().slice(0, 10);
-  const n = state.feed.items.filter(i => i.level === 1 && i.date >= from && !i.na && !state.ack.has(i.id) && isMine(i) && verStatus(i) !== 'no').length
+  const urgent = state.feed.items.filter(i => i.level === 1 && i.date >= from && !i.na && !state.ack.has(i.id) && isMine(i) && verStatus(i) !== 'no');
+  const wpN = urgent.filter(i => myProducts(i)[0] === 'wpplugins').length; // eine gemeinsame Karte zählt einmal
+  const n = urgent.length - (wpN >= 3 ? wpN - 1 : 0)
     + new Set(myBreaches().filter(b => bLevel(b) === 1 && !state.ack.has('b:' + b.n)).map(b => b.n)).size;
   let b = t.querySelector('b'); if (!b) { b = document.createElement('b'); t.append(b); }
   b.hidden = !n; b.textContent = n > 99 ? '99+' : n; b.className = 'urgent';
@@ -1551,6 +1558,7 @@ async function load() {
   state.prod = new Map(state.catalog.products.map(p => [p.id, p]));
   state.prodRx = new Map(state.catalog.products.map(p => [p.id, p.m.filter(r => r.p).map(r => { try { return new RegExp(r.p, 'i'); } catch { return null; } }).filter(Boolean)]));
   if (state.sel.has('azure') && !store.get('migEntra', false)) { state.sel.add('entra'); store.set('migEntra', true); saveSel(); }
+  if (state.sel.has('wordpress') && !store.get('migWp', false)) { state.sel.add('wpplugins'); store.set('migWp', true); saveSel(); }
   state.sel = new Set([...state.sel].filter(p => state.prod.has(p)));
   setStand();
   route();

@@ -27,7 +27,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 ## Verlässlichkeit der Daten
 
 - **Nachträge:** Hersteller ergänzen Meldungen oft später. Geänderte CVE-Datensätze werden immer neu bewertet; Chrome wird 21 Tage lang bei jedem Lauf, Apple und Fortinet 21 Tage lang täglich neu gelesen.
-- **WordPress-Plugins** werden über die Meldestelle (WPScan, Wordfence, Patchstack) erkannt; zugeordnet werden nur kritische (CVSS ab 9) und angegriffene Lücken.
+- **WordPress-Plugins und -Themes** (eigener Katalogeintrag, Angriffe in einer gemeinsamen Karte) werden über die Meldestelle (WPScan, Wordfence, Patchstack) erkannt; zugeordnet werden nur kritische (CVSS ab 9) und angegriffene Lücken.
 - **Ausfälle:** Ist eine Quelle nicht erreichbar, bleibt ihr letzter Stand. Unter „Info → Datenquellen“ sind solche und noch nicht aktivierte Quellen gekennzeichnet.
 - **Schutz vor Datenverlust:** Kann der Branch `data` nicht geladen werden oder bricht der Bestand um mehr als 30 % ein, wird nichts veröffentlicht.
 

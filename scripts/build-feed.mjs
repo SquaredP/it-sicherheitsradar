@@ -45,9 +45,12 @@ const GENERIC = /^(multiple products|n\/a|unknown|)$/i;
 const matchItem = it => {
   const names = it.aff?.length ? it.aff : [it.product];
   const ids = matchProducts(it.vendor, names.every(n => GENERIC.test(n)) ? [it.title] : names.concat(it.src === 'kev' && /multiple/i.test(it.product) ? [it.title] : []), it.eco ?? []);
-  // Plugins und Themes nennen „WordPress“ oft nicht: Zuordnung über die Meldestelle, nur kritische und angegriffene
-  if (it.wp && !ids.includes('wordpress') && (it.cvss >= 9 || it.level === 1)) ids.push('wordpress');
-  return ids;
+  // Plugins und Themes: eigener Katalogeintrag. Viele nennen „WordPress“ nicht -> Zuordnung über die Meldestelle, dann nur kritische und angegriffene
+  const core = /^(wordpress( core)?|n\/a|)$/i.test(String(it.product ?? '').trim()) && !/plugin|theme/i.test(it.title ?? '');
+  if (core || !(it.wp || ids.includes('wordpress'))) return ids;
+  const out = ids.filter(p => p !== 'wordpress');
+  if (ids.includes('wordpress') || it.cvss >= 9 || it.level === 1) out.push('wpplugins');
+  return out;
 };
 
 const clean = (s, max = 1200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -802,7 +805,7 @@ try {
   if (st.v !== 3) { st.v = 3; delete st.since; }
   const back = new Date(now - 21 * DAY).toISOString(), last = st.since ?? yearAgo.toISOString();
   const since = last < back ? last : back; let newest = last;
-  const entries = [];
+  const entries = [], empty = [];
   for (let start = 1; start < 3000; start += 150) {
     const j = await getJson(`https://chromereleases.googleblog.com/feeds/posts/default/-/Desktop%20Update?alt=json&max-results=150&start-index=${start}`, 2);
     const arr = j.feed?.entry ?? []; entries.push(...arr);
@@ -812,9 +815,11 @@ try {
     const title = e.title?.$t ?? '', pub = e.published?.$t ?? '';
     if (!/stable channel update for desktop/i.test(title) || pub <= since) continue;
     if (pub > newest) newest = pub;
-    const html = e.content?.$t ?? '', txt = strip(html), d = pub.slice(0, 10);
+    const html = e.content?.$t ?? '', d = pub.slice(0, 10); let txt = strip(html);
     const u = (e.link ?? []).find(l => l.rel === 'alternate')?.href ?? 'https://chromereleases.googleblog.com/';
     const ver = txt.match(/\b(\d{3}\.0\.\d{4}\.\d+)/)?.[1] ?? '';
+    // Der Feed liefert manchmal eine alte Fassung ohne Lückenliste -> dann die Beitragsseite lesen
+    if (!/CVE-\d{4}-\d+/.test(txt) && pub >= back) { try { txt = strip(await getText(u, { headers: { 'User-Agent': 'Mozilla/5.0 (IT-Sicherheitsradar; +https://github.com/SquaredP/it-sicherheitsradar)' } })); } catch { /* nächster Lauf */ } if (!/CVE-\d{4}-\d+/.test(txt)) empty.push(d); }
     const inWild = new Set(txt.match(/exploit for (CVE-\d{4}-\d+)[^.]{0,40}exists in the wild/gi)?.map(x => x.match(/CVE-\d{4}-\d+/)[0]) ?? []);
     for (const m of txt.matchAll(/\b(Critical|High|Medium|Low)\s+(CVE-\d{4}-\d+):\s*([^.\[]{3,120})/g)) {
       const [, sv, cve, what] = m, imp = sv.toLowerCase(), exp = inWild.has(cve);
@@ -829,7 +834,7 @@ try {
     }
   }
   st.since = newest;
-  stat.chrome = `${n} Lücken, ${created} neu, ${ex} ausgenutzt`;
+  stat.chrome = `${n} Lücken, ${created} neu, ${ex} ausgenutzt${empty.length ? `, ohne Lückenliste: ${empty.join(', ')}` : ''}`;
 } catch (e) { stat.chrome = 'Fehler: ' + e.message; }
 
 // l) Palo Alto Networks (RSS): Einstufung und „Exploit Maturity: ATTACKED“
@@ -1111,7 +1116,7 @@ if (process.env.WORDFENCE_TOKEN) {
         const id = v.cve ?? 'WF-' + String(v.id).slice(0, 8).toUpperCase();
         if (!items.has(id) && (core ? score >= 7 : score >= 9)) {
           put({ id, src: 'wf', level: score >= 9 ? 2 : 3, base: score >= 9 ? 2 : 3, cvss: score, date: d, vendor: 'WordPress', product: what || 'WordPress', title: clean(v.title ?? what, 160), desc: '',
-            exploited: false, ransomware: false, due: null, cwes: [], links: [u], aff: sw.map(x => x.name).slice(0, 5), ver: sw.flatMap(x => (x.patched_versions ?? []).slice(0, 1).map(p => [x.name, '', '<', p])).slice(0, 4), products: ['wordpress'] });
+            exploited: false, ransomware: false, due: null, cwes: [], links: [u], aff: sw.map(x => x.name).slice(0, 5), ver: sw.flatMap(x => (x.patched_versions ?? []).slice(0, 1).map(p => [x.name, '', '<', p])).slice(0, 4), products: [core ? 'wordpress' : 'wpplugins'] });
           created++;
         }
       }
@@ -1386,7 +1391,7 @@ try {
 
 // ---- 4) Schreiben ------------------------------------------------------------
 for (const it of items.values()) {
-  if (it.wp && it.level === 1 && !it.products.includes('wordpress')) it.products = [...it.products, 'wordpress'];
+  if (it.wp && it.level === 1) it.products = matchItem(it);
   if (it.low && it.level !== 1) items.delete(it.id); // nachträglich unter CVSS 7 eingestuft
 }
 // Schutz vor Datenverlust: bricht der Bestand plötzlich ein, nichts veröffentlichen

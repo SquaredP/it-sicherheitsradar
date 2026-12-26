@@ -447,7 +447,7 @@
   },
   {
    "id": "wordpress",
-   "name": "WordPress (inkl. Plugins)",
+   "name": "WordPress",
    "g": "web",
    "ctx": "beide",
    "m": [
@@ -458,6 +458,14 @@
      "p": "wordpress"
     }
    ]
+  },
+  {
+   "id": "wpplugins",
+   "name": "WordPress-Plugins und -Themes",
+   "g": "web",
+   "ctx": "beide",
+   "m": [],
+   "upd": "Im WordPress-Dashboard unter „Plugins“ und „Design → Themes“ alles aktualisieren. Was du nicht brauchst, löschen – Deaktivieren genügt nicht."
   },
   {
    "id": "exchange",
