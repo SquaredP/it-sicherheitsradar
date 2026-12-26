@@ -21,5 +21,14 @@ const { allow } = JSON.parse(await readFile(new URL('sources.json', here), 'utf8
 const app = await readFile(new URL('app.js', root), 'utf8');
 for (const k of Object.keys(allow)) if (!app.includes(`['${k}', '`)) throw new Error('Unbekannte Quelle in sources.json: ' + k);
 await writeFile(new URL('native.js', www), swap(await readFile(new URL('native.js', here), 'utf8'), '__ALLOW__', JSON.stringify(Object.keys(allow))));
+// Hintergrundprüfung: Regeln aus app.js + Produktnamen und Suchmuster aus dem Katalog
+const regeln = [...app.matchAll(/^\/\/ @pruefung –[^\n]*\n([\s\S]*?)^\/\/ @pruefung-ende$/gm)].map(m => m[1]);
+if (regeln.length !== 7) throw new Error(`Erwartet: 7 markierte Abschnitte in app.js, gefunden: ${regeln.length}`);
+const { products } = JSON.parse(await readFile(new URL('data/catalog.json', root), 'utf8'));
+const katalog = Object.fromEntries(products.map(p => [p.id, [p.name, p.m.filter(r => r.p).map(r => r.p)]]));
+let check = await readFile(new URL('check.js', here), 'utf8');
+for (const [k, v] of [['= { allow: __ALLOW__ }', `= { allow: ${JSON.stringify(Object.keys(allow))} }`], ['= __KATALOG__;', `= ${JSON.stringify(katalog)};`], [/^__REGELN__$/m, regeln.join('')]]) check = swap(check, k, () => v);
+new Function(check); // Syntaxprüfung
+await writeFile(new URL('check.js', www), check);
 if (test) await cp(new URL('test.js', here), new URL('test.js', www));
 console.log(`www fertig · ${Object.keys(allow).length} freigegebene Quellen${test ? ' · Testbau' : ''}`);

@@ -5,7 +5,7 @@
   document.documentElement.classList.add('native');
   const KEY = 'sr';
   const own = () => Object.keys(localStorage).filter(k => k.startsWith('sr.'));
-  let timer;
+  let timer, standT;
   const save = () => {
     const all = {}; for (const k of own()) all[k] = localStorage.getItem(k);
     return P.Preferences?.set({ key: KEY, value: JSON.stringify(all) });
@@ -15,6 +15,14 @@
     // iOS kann den Web-Speicher bei Platzmangel leeren: Auswahl und Markierungen zusätzlich in der App sichern
     changed() { clearTimeout(timer); timer = setTimeout(() => save()?.catch?.(() => {}), 400); },
     share: d => P.Share.share(d),
+    // Mitteilungen (Warnungen.swift): Zahl am App-Symbol setzen und gezeigte Meldungen als bekannt merken
+    warn: P.Warnungen,
+    stand(d) { clearTimeout(standT); standT = setTimeout(() => P.Warnungen?.stand(d)?.catch?.(() => {}), 500); },
+    // Tipp auf eine Mitteilung: Ziel abholen, auch wenn die App dadurch erst gestartet wurde
+    bereit(oeffne) {
+      const hole = () => P.Warnungen?.ziel().then(r => { if (r.ziel) oeffne(r.ziel); }).catch(() => {});
+      window.SR_ZIEL = hole; hole();
+    },
   };
   try {
     if (!own().length && P.Preferences) {

@@ -67,6 +67,7 @@ function effectKind(it) {
   return 'other';
 }
 // Produktnamen kurz halten: Versionen und „AND …“-Zusätze weg, doppelte zusammenfassen, max. zwei
+// @pruefung – dieser Abschnitt läuft auch in der Hintergrundprüfung der iPhone-App (mobile/scripts/build-www.mjs)
 function shortProd(p) {
   const out = [];
   for (let x of String(p || '').split(/,\s*/)) {
@@ -86,6 +87,7 @@ function displayName(it) {
 }
 // Angriffe nur von VulnCheck gemeldet (nicht von CISA, Behörde oder Hersteller bestätigt)
 const reported = it => it.level === 1 && it.why === 'vulncheck';
+// @pruefung-ende
 const titleDe = it => `${displayName(it)}: ${reported(it) ? 'Angriffe auf Sicherheitslücke gemeldet' : it.level === 1 ? 'Sicherheitslücke wird aktiv angegriffen' : it.level === 2 ? 'kritische Sicherheitslücke' : 'schwere Sicherheitslücke'}`;
 const teaser = it => it.level === 1
   ? (it.ransomware ? 'Wird für Erpressungs-Angriffe (Ransomware) genutzt. ' : reported(it) ? 'Es gibt Berichte über Angriffe, noch nicht offiziell bestätigt. ' : 'Angreifer nutzen diese Lücke bereits aus. ') + EFFECT[effectKind(it)]
@@ -99,7 +101,9 @@ function risk(it) {
   const pct = p >= 0.1 ? Math.round(p * 100) + ' %' : p >= 0.01 ? (Math.round(p * 1000) / 10).toLocaleString('de-DE') + ' %' : 'unter 1 %';
   return { word: lvl[0], n: lvl[1], pct, top: Math.max(1, Math.round((1 - (it.epssPct ?? 0)) * 100)) };
 }
+// @pruefung – dieser Abschnitt läuft auch in der Hintergrundprüfung der iPhone-App (mobile/scripts/build-www.mjs)
 const hasXp = it => !!(it.xs?.length || it.xp?.length);
+// @pruefung-ende
 const xpChip = it => (hasXp(it) ? '<span class="xpchip" title="Öffentlich verfügbarer Angriffs- oder Prüfcode">Angriffscode öffentlich</span>' : '');
 const riskChip = it => { const r = risk(it); return r && r.n >= 2 ? `<span class="risk r${r.n}" title="Wahrscheinlichkeit eines Angriffs in den nächsten 30 Tagen">Angriffsrisiko ${r.word}</span>` : ''; };
 
@@ -115,6 +119,7 @@ function dateDe(d) {
 }
 
 // ---- Auswahl & Relevanz ------------------------------------------------------
+// @pruefung – dieser Abschnitt läuft auch in der Hintergrundprüfung der iPhone-App (mobile/scripts/build-www.mjs)
 const kwHit = it => {
   if (!state.kw.length) return null;
   const h = `${it.vendor} ${it.product} ${it.title} ${it.desc}`.toLowerCase();
@@ -122,6 +127,7 @@ const kwHit = it => {
 };
 const myProducts = it => it.products.filter(p => state.sel.has(p));
 const isMine = it => myProducts(it).length > 0 || !!kwHit(it);
+// @pruefung-ende
 const isNew = it => !!state.lastVisit && it.seen > state.lastVisit && daysAgo(it.date) <= 14;
 
 /** Fasst viele gleichartige Lücken eines Tages (z. B. Patchday) zu einer Sammelmeldung zusammen.
@@ -194,6 +200,7 @@ function catIcon(pid) {
   if (['ios', 'android', 'samsung', 'whatsapp', 'signal', 'telegram'].includes(pid)) return 'phone';
   return { os: 'laptop', browser: 'globe', apps: 'apps', home: 'router', web: 'globe', cloud: 'server', msserver: 'server', net: 'server', platform: 'server', dev: 'code', ai: 'spark' }[p.g] ?? 'shield';
 }
+// @pruefung – dieser Abschnitt läuft auch in der Hintergrundprüfung der iPhone-App (mobile/scripts/build-www.mjs)
 const shortName = it => (myProducts(it)[0] && state.prod.get(myProducts(it)[0]).name.replace(/ \(.*\)$/, '')) || displayName(it).split(', ')[0].slice(0, 48);
 // Betroffener Bestandteil, damit gleichlautende Karten unterscheidbar sind (z. B. „Windows · HTTP.sys“, „WordPress · wpDataTables“)
 const MS_KIND = /\s+(Remote Code Execution|Elevation of Privilege|Information Disclosure|Security Feature Bypass|Denial of Service|Spoofing|Tampering|Improper .+?)\s+Vulnerability$/i;
@@ -207,6 +214,7 @@ function compOf(it, name) {
   const lc = c.toLowerCase();
   return c && !/^multiple /i.test(c) && lc !== base && c.length <= 32 && !lc.startsWith(base) && !name.toLowerCase().includes(lc) ? c : '';
 }
+// @pruefung-ende
 const doWhat = lv => (lv === 1 ? 'Jetzt aktualisieren' : lv === 2 ? 'Zeitnah aktualisieren' : 'Mit dem nächsten Update erledigt');
 const flags = (items, fresh) => {
   const hot = items.some(i => i.level > 1 && i.epss >= 0.1), xp = items.some(hasXp);
@@ -257,6 +265,30 @@ const ALERT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 
 // ---- Ansichten ----------------------------------------------------------------
 const sortSeg = (act, cur) => `<span class="sortseg" role="group" aria-label="Sortierung"><button class="linkbtn sort${cur !== 'date' ? ' on' : ''}" data-act="${act}" data-v="crit" aria-pressed="${cur !== 'date'}">Dringlichkeit</button><button class="linkbtn sort${cur === 'date' ? ' on' : ''}" data-act="${act}" data-v="date" aria-pressed="${cur === 'date'}">Datum</button></span>`;
 const sortLink = () => sortSeg('homeSort', state.homeSort);
+// ---- Mitteilungen (nur iPhone-App) ------------------------------------------------
+// Stand: 'offen' (noch nicht gefragt/aus), 'an', 'verweigert' (in iOS abgelehnt)
+const notifStand = () => { const s = state.notif; return !s ? null : s.erlaubnis === 'verweigert' ? 'verweigert' : s.erlaubnis === 'erlaubt' && store.get('notif', false) ? 'an' : 'offen'; };
+async function loadNotif() {
+  if (!NATIVE?.warn) return;
+  const alt = JSON.stringify(state.notif); state.notif = await NATIVE.warn.status().catch(() => null);
+  if (JSON.stringify(state.notif) !== alt && $('#sheet').hidden) { const y = scrollY; render(); scrollTo(0, y); }
+}
+const notifCard = () => (notifStand() !== 'offen' || store.get('notifSpaeter', false) ? '' : `<section class="box"><h2>Bei Angriffen Bescheid geben?</h2><p>Du bekommst eine Mitteilung, wenn eine Lücke in deinen Produkten neu angegriffen wird. Deine Auswahl bleibt auf dem iPhone.</p>
+  <div class="markrow"><button class="btn" data-act="notifAn">Einschalten</button><button class="btn ghost" data-act="notifSpaeter">Nicht jetzt</button></div></section>`);
+function notifBox() {
+  const st = notifStand(); if (!st) return '';
+  const z = state.notif.zuletzt && new Date(state.notif.zuletzt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+  return `<section class="box"><h2>Mitteilungen</h2><p>${st === 'an' ? 'Eingeschaltet: Du bekommst Bescheid, wenn eine Lücke in deinen Produkten neu angegriffen wird.' : st === 'verweigert' ? 'In den iOS-Einstellungen abgeschaltet. Dort kannst du sie für IT-Radar erlauben.' : 'Lass dir Bescheid geben, wenn eine Lücke in deinen Produkten neu angegriffen wird.'}</p>
+    <p>Das iPhone prüft dafür selbst im Hintergrund. Wann, entscheidet iOS – eine Warnung kann deshalb einige Stunden später kommen. Deine Auswahl verlässt das Gerät nicht.</p>
+    ${st === 'an' && !state.notif.hintergrund ? '<p><b>Hinweis:</b> Die Hintergrundaktualisierung ist aus. Ohne sie kommen keine Mitteilungen (iOS-Einstellungen → Allgemein → Hintergrundaktualisierung).</p>' : ''}
+    ${st === 'an' ? `<p class="note">Zuletzt im Hintergrund geprüft: ${z ? z + ' Uhr' : 'noch nicht'}</p>` : ''}
+    <div class="markrow">${st === 'an' ? '<button class="btn ghost" data-act="notifAus">Ausschalten</button>' : st === 'verweigert' ? '<button class="btn ghost" data-act="notifIos">iOS-Einstellungen öffnen</button>' : '<button class="btn" data-act="notifAn">Einschalten</button>'}</div></section>`;
+}
+// Tipp auf eine Mitteilung: Meldung öffnen, vorher bei Bedarf frische Daten holen
+async function openTarget(z) {
+  if (/^d=[\w-]+$/.test(z) && !state.byId.has(z.slice(2))) await checkData().catch(() => {});
+  location.hash = /^d=[\w-]+$/.test(z) && state.byId.has(z.slice(2)) ? z : 'home';
+}
 function viewHome() {
   const nSel = state.sel.size + state.kw.length;
   if (!nSel && !store.get('wizDone', false)) return viewWizard();
@@ -318,14 +350,14 @@ function viewHome() {
       : `<section class="hero amp"><div><h1>Alles gut</h1><p>Für deine Auswahl gibt es gerade nichts Dringendes.</p></div></section>`;
     const show = state.homeAll ? todoList : n1x ? todoList.filter(e => e.level === 1) : todoList.filter(e => e.level <= 2).slice(0, 3);
     const rest = todoList.length - show.length;
-    return `${big}${pinned.length ? `<div class="sec"><h2>Angeheftet</h2></div><div class="list">${pinned.map(cardHtml).join('')}</div>` : ''}
+    return `${big}${notifCard()}${pinned.length ? `<div class="sec"><h2>Angeheftet</h2></div><div class="list">${pinned.map(cardHtml).join('')}</div>` : ''}
       ${show.length ? `<div class="sec"><h2>Zu tun</h2>${sortLink()}</div><div class="list">${show.map(cardHtml).join('')}</div>` : ''}
       ${rest > 0 ? `<button class="btn ghost wide" data-act="homeAll">${rest} weitere anzeigen${urgentN - show.length > 0 ? ` (${urgentN - show.length} davon zeitnah)` : ''}</button>` : state.homeAll && todoList.length > 3 ? '<button class="btn ghost wide" data-act="homeAll">Weniger anzeigen</button>' : ''}
       ${hint('swipe', TOUCH ? 'Tipp: Nach links wischen = erledigt, nach rechts = anheften.' : 'Tipp: Mit ✓ erledigen, mit 📌 anheften.')}
       <p class="foot">${acked.length ? `<button class="linkbtn" data-act="showAck">${state.showAck ? 'Erledigte ausblenden' : `${acked.length} erledigt`}</button>` : ''}${more ? '<button class="linkbtn" data-act="homeMore">Ältere</button>' : ''}<button class="linkbtn" data-act="expert">Mehr Details anzeigen</button></p>
       ${state.showAck && acked.length ? `<div class="acked list">${acked.map(cardHtml).join('')}</div>` : ''}`;
   }
-  return `${hero}${fresh.length ? `<div class="sec"><h2>Neu seit deinem letzten Besuch</h2><span>${newItems.length}</span></div><div class="list">${fresh.map(cardHtml).join('')}</div><button class="btn ghost wide" data-act="seen">Alle als gesehen markieren</button>` : ''}${pinned.length ? `<div class="sec"><h2>Angeheftet</h2><span>${pinned.length}</span></div><div class="list">${pinned.map(cardHtml).join('')}</div>` : ''}
+  return `${hero}${notifCard()}${fresh.length ? `<div class="sec"><h2>Neu seit deinem letzten Besuch</h2><span>${newItems.length}</span></div><div class="list">${fresh.map(cardHtml).join('')}</div><button class="btn ghost wide" data-act="seen">Alle als gesehen markieren</button>` : ''}${pinned.length ? `<div class="sec"><h2>Angeheftet</h2><span>${pinned.length}</span></div><div class="list">${pinned.map(cardHtml).join('')}</div>` : ''}
     ${hint('swipe', TOUCH ? 'Tipp: Nach links wischen = erledigt, nach rechts = anheften.' : 'Tipp: Mit ✓ auf einer Karte erledigen, mit 📌 anheften – oder Tasten E und P.')}
     <p class="foot"><button class="linkbtn" data-act="expert">Einfache Ansicht</button></p>
     <div class="sec"><h2>Für dich</h2><span>letzte ${state.homeDays === 365 ? '12 Monate' : state.homeDays + ' Tage'} · ${sortLink()}</span></div>
@@ -386,6 +418,7 @@ const POPULAR = [['amazon.com', 'Amazon'], ['paypal.com', 'PayPal'], ['google.co
 const POP_NAME = new Map(POPULAR);
 
 // ---- Quellen: einzeln abwählbar (Info) -------------------------------------------
+// @pruefung – dieser Abschnitt läuft auch in der Hintergrundprüfung der iPhone-App (mobile/scripts/build-www.mjs)
 const SRC_OFF = new Set(store.get('srcOff', []));
 // App-Store-Fassung: nur ausdrücklich freigegebene Quellen (mobile/sources.json), alle anderen gelten als abgeschaltet
 const ALLOW = NATIVE?.allow ? new Set(NATIVE.allow) : null;
@@ -419,6 +452,7 @@ function applySources() {
   if (state._bAll) state.breaches = SRC_OFF.has('hibp') ? [] : state._bAll;
   if (state._sAll) state.scams = state._sAll.filter(x => !SRC_OFF.has(x.src));
 }
+// @pruefung-ende
 const SOURCES = [
   ['Grundlage', [
     ['cve', 'CVE-Programm', 'https://www.cve.org/', 'neue Lücken, Schweregrad, Versionen · CVE Terms of Use', true],
@@ -695,6 +729,7 @@ function viewApps(ctx = 'privat') {
 
 const REPO = 'https://github.com/SquaredP/it-sicherheitsradar';
 const CHANGELOG = [
+  { v: '3.3', d: '2026-12-26', n: ['iPhone-App (in Vorbereitung): Mitteilung, wenn eine Lücke in deinen Produkten neu angegriffen wird, mit Zahl am App-Symbol – geprüft wird auf dem Gerät, ohne Server'] },
   { v: '3.2.2', d: '2026-12-26', n: ['Quelle abgeschaltet: Meldet eine andere eingeschaltete Quelle den Angriff auch, bleibt eine Lücke jetzt auf „Sofort handeln“ (vorher wurde sie herabgestuft)', 'Vorbereitung der iPhone-App: Die Oberfläche läuft jetzt auch als App, dort nur mit ausdrücklich freigegebenen Quellen'] },
   { v: '3.1.2', d: '2026-12-26', n: ['Behoben: Rund 780 Lücken fehlten, die meisten aus dem Dezember. Ihr Schweregrad wurde erst nach der Veröffentlichung nachgetragen und die App hatte sie da schon aussortiert. Sie sind nachgeladen, künftige Nachträge werden übernommen', 'Behoben: Chrome-Updates vom 15. und 17. Dezember fehlten, weil Google die Lückenliste später ergänzt. Chrome-, Apple- und Fortinet-Meldungen werden jetzt drei Wochen lang erneut gelesen', 'Geänderte Schweregrade und Versionsangaben werden übernommen, zurückgezogene Lücken entfernt', 'WordPress: Plugins und Themes sind ein eigener Eintrag unter „Meins“; kritische und angegriffene Lücken werden auch erkannt, wenn „WordPress“ nicht im Namen steht, und Angriffe stehen in einer gemeinsamen Karte', 'Stabiler: Fällt eine Quelle kurz aus, läuft die Aktualisierung mit dem letzten Stand weiter', 'Info: Quellen, die nicht aktiv oder gerade nicht erreichbar sind, sind gekennzeichnet'] },
   { v: '3.0', d: '2026-12-12', n: ['Neue Quellen: IONOS Cloud (Schwachstellenregister), STACKIT (Statusseite, nur Einträge mit Sicherheitsbezug) und die Pflicht-Meldeseite von IONOS nach dem EU Cyber Resilience Act', 'Neu im Katalog: IONOS Cloud und STACKIT (Cloud-Dienste), IONOS für Hosting, E-Mail und Website'] },
@@ -757,6 +792,7 @@ function viewInfo() {
       ${NATIVE ? '' : `<p><b>Anonyme Nutzungsstatistik:</b> Um zu sehen, wie viele Menschen die App nutzen, verwenden wir ${ext('Cloudflare Web Analytics', 'https://www.cloudflare.com/web-analytics/')}. Es setzt keine Cookies, legt keine Profile an und erfasst nur Seitenaufrufe, Herkunftsland, Gerätetyp und Ladezeit – ohne deine Produktauswahl oder sonstige Eingaben. Dabei wird deine IP-Adresse von Cloudflare verarbeitet, aber nicht gespeichert (${ext('Datenschutzhinweise von Cloudflare', 'https://www.cloudflare.com/privacypolicy/')}).</p>
       <p class="note">Status auf diesem Gerät: <b>${!/github\.io$/.test(location.hostname) ? 'nur auf der veröffentlichten Seite aktiv' : !statsOn() ? 'abgeschaltet' + (navigator.doNotTrack === '1' || navigator.globalPrivacyControl ? ' (Browser sendet „Do Not Track“)' : '') : cfStatus === 'blockiert' ? 'blockiert – vermutlich durch einen Werbe- oder Tracking-Blocker' : cfStatus}</b></p>
       <div class="markrow"><button class="btn ghost" data-act="stats">${statsOn() ? 'Statistik für dieses Gerät abschalten' : 'Statistik für dieses Gerät erlauben'}</button></div>`}
+      ${NATIVE ? '<p>Mitteilungen: Das iPhone lädt eine Liste aller aktuell angegriffenen Lücken und vergleicht sie selbst mit deiner Auswahl. Alle Geräte laden dieselbe Datei; niemand erfährt, was du nutzt.</p>' : ''}
       <p>Passwort-Check: Dein Passwort wird nicht gesendet und nicht gespeichert. Nur die ersten 5 Zeichen seines SHA-1-Prüfwerts gehen an Have I Been Pwned (k-Anonymität); verglichen wird lokal.</p>
       <p>Nur ${NATIVE ? 'auf deinem Gerät' : 'in deinem Browser'} gespeichert, nie gesendet: deine Produktauswahl, eigene Suchbegriffe und wann du zuletzt reingeschaut hast. Löschen geht ${NATIVE ? 'unten mit „Zurücksetzen“ oder indem du die App entfernst' : 'über die Website-Daten des Browsers'}.</p>
       <p>${NATIVE ? 'Alle Meldungen liefert GitHub aus' : 'Die Seite und alle Meldungen liefert GitHub Pages aus'}; GitHub führt dabei eigene Zugriffsprotokolle. Deine Auswahl verlässt das Gerät nicht – gefiltert wird ${NATIVE ? 'auf dem Gerät' : 'im Browser'}. Externe Links (Hersteller, BSI, CVE) öffnen fremde Seiten mit eigenen Datenschutzregeln.</p></section>
@@ -767,6 +803,7 @@ function viewInfo() {
         <dt>Angriffsrisiko</dt><dd>${m.epssDay ? `für ${m.counts.epss ?? 0} Meldungen, Stand ${new Date(m.epssDay + 'T12:00:00').toLocaleDateString('de-DE')}` : 'wird beim nächsten Abgleich ergänzt'}</dd>
         ${srcBlocked('bsi') ? '' : `<dt>BSI-Verweise</dt><dd>${m.counts.wid ?? 0} Meldungen</dd>`}</dl></section>
     ${TOUCH ? '' : `<section class="box"><h2>Tastenkürzel</h2><dl><dt>E</dt><dd>Meldung als erledigt markieren / wieder öffnen</dd><dt>P</dt><dd>Meldung anheften / lösen</dd><dt>J / K</dt><dd>Nächste / vorige Karte</dd><dt>Enter</dt><dd>Karte öffnen</dd><dt>Esc</dt><dd>Detail schließen</dd><dt>/</dt><dd>Suche</dd></dl></section>`}
+    ${notifBox()}
     <section class="box"><h2>Ansicht</h2><p>${state.expert ? 'Experten-Ansicht: alle Kennzahlen (Stufe, Angriffsrisiko, Angriffscode, Version) direkt auf den Karten.' : 'Einfache Ansicht: pro Meldung nur Symbol, Titel und was zu tun ist. Details stehen in der Meldung.'}</p>
       <div class="markrow"><button class="btn ghost" data-act="expert">${state.expert ? 'Zur einfachen Ansicht' : 'Zur Experten-Ansicht'}</button></div></section>
     <section class="box"><h2>Deine Daten auf diesem Gerät</h2>
@@ -867,6 +904,7 @@ function refsBox(it) {
 }
 
 // ---- Versionsabgleich (optional je Produkt) ------------------------------------
+// @pruefung – dieser Abschnitt läuft auch in der Hintergrundprüfung der iPhone-App (mobile/scripts/build-www.mjs)
 const vparts = v => String(v).trim().replace(/^v/i, '').split(/[.\-+_ ]/).filter(Boolean);
 function vcmp(a, b) {
   const x = vparts(a), y = vparts(b);
@@ -917,6 +955,7 @@ function verStatus(it) {
   const r = withV.map(p => verStatusFor(it, p, state.ver[p]));
   return r.includes('yes') ? 'yes' : r.every(x => x === 'no') ? 'no' : 'unknown';
 }
+// @pruefung-ende
 const verChip = it => { const v = verStatus(it); return v === 'yes' ? '<span class="vchip yes">Deine Version betroffen</span>' : v === 'no' ? '<span class="vchip no">Deine Version wohl nicht betroffen</span>' : ''; };
 function verList(it) {
   const all = it.ver ?? [], v = all.slice(0, 4);
@@ -1357,14 +1396,22 @@ function wizFinish() {
   for (const id of state.wiz.pick) { if (id.startsWith('acc:')) state.acc.add(id.slice(4)); else if (state.prod.has(id)) state.sel.add(id); }
   saveSel(); store.set('acc', [...state.acc]); store.set('wizDone', true); state.wiz = null; render(); scrollTo(0, 0);
 }
+// @pruefung – dieser Abschnitt läuft auch in der Hintergrundprüfung der iPhone-App (mobile/scripts/build-www.mjs)
+// Offene „Sofort handeln“-Meldungen der letzten 30 Tage zu deiner Auswahl
+function urgentItems() {
+  const from = new Date(Date.now() - 30 * DAY).toISOString().slice(0, 10);
+  return state.feed.items.filter(i => i.level === 1 && i.date >= from && !i.na && !state.ack.has(i.id) && isMine(i) && verStatus(i) !== 'no');
+}
+// WordPress-Plugins stehen in einer gemeinsamen Karte und zählen einmal
+const urgentCount = list => { const w = list.filter(i => myProducts(i)[0] === 'wpplugins').length; return list.length - (w >= 3 ? w - 1 : 0); };
+// @pruefung-ende
 function updBadge() {
   const t = document.querySelector('.tabs a[data-tab=home]'); if (!t || !state.feed) return;
   // Anzahl offener „Sofort handeln“-Meldungen (letzte 30 Tage, nicht erledigt) – auch als Zahl am App-Symbol
-  const from = new Date(Date.now() - 30 * DAY).toISOString().slice(0, 10);
-  const urgent = state.feed.items.filter(i => i.level === 1 && i.date >= from && !i.na && !state.ack.has(i.id) && isMine(i) && verStatus(i) !== 'no');
-  const wpN = urgent.filter(i => myProducts(i)[0] === 'wpplugins').length; // eine gemeinsame Karte zählt einmal
-  const n = urgent.length - (wpN >= 3 ? wpN - 1 : 0)
-    + new Set(myBreaches().filter(b => bLevel(b) === 1 && !state.ack.has('b:' + b.n)).map(b => b.n)).size;
+  const urgent = urgentItems();
+  const konten = new Set(myBreaches().filter(b => bLevel(b) === 1 && !state.ack.has('b:' + b.n)).map(b => b.n)).size;
+  const n = urgentCount(urgent) + konten;
+  NATIVE?.stand({ anzahl: n, konten, ids: urgent.map(i => i.id) });
   let b = t.querySelector('b'); if (!b) { b = document.createElement('b'); t.append(b); }
   b.hidden = !n; b.textContent = n > 99 ? '99+' : n; b.className = 'urgent';
   t.setAttribute('aria-label', n ? `Für mich, ${n} ${n === 1 ? 'Meldung' : 'Meldungen'} zum sofortigen Handeln` : 'Für mich');
@@ -1385,6 +1432,10 @@ document.addEventListener('click', e => {
   if (act === 'homeSort') { state.homeSort = b.dataset.v ?? (state.homeSort === 'date' ? 'crit' : 'date'); store.set('homeSort', state.homeSort); }
   if (act === 'expert') { state.expert = !state.expert; store.set('expert', state.expert); }
   if (act === 'hintX') { store.set('hint_' + b.dataset.h, 99); }
+  if (act === 'notifAn') { NATIVE.warn.erlauben().then(r => { if (r.erlaubt) store.set('notif', true); return loadNotif(); }).then(() => showToast(`<span>${notifStand() === 'an' ? 'Mitteilungen eingeschaltet' : 'Mitteilungen sind nicht erlaubt'}</span>`, 3000)).catch(() => {}); return; }
+  if (act === 'notifAus') { store.set('notif', false); store.set('notifSpaeter', true); showToast('<span>Mitteilungen ausgeschaltet</span>', 3000); }
+  if (act === 'notifSpaeter') { store.set('notifSpaeter', true); showToast('<span>Einschalten geht jederzeit unter „Info“</span>', 3000); }
+  if (act === 'notifIos') { NATIVE.warn.einstellungen(); return; }
   if (act === 'reload') { location.reload(); return; }
   if (act === 'stats') { store.set('noStats', statsOn()); if (statsOn()) loadStats(); else showToast('<span>Statistik abgeschaltet – wirkt ab dem nächsten Öffnen</span>', 4000); }
   if (act === 'accAdd') { state.acc.add(b.dataset.k); store.set('acc', [...state.acc]); state.accQ = ''; }
@@ -1581,6 +1632,7 @@ async function load() {
       .finally(() => { if (fromCache) checkData().catch(() => {}); }); });
   autoRefresh();
   loadBreaches();
+  if (NATIVE) { loadNotif(); NATIVE.bereit(openTarget); document.addEventListener('visibilitychange', () => { if (!document.hidden) loadNotif(); }); }
 }
 
 // ---- Anonyme Statistik (Cloudflare Web Analytics, ohne Cookies) ------------------

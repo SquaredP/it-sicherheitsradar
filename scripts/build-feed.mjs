@@ -1444,6 +1444,11 @@ await writeData('items.json', list);
   await writeData('feed-old.json', oldPart);
   await writeData('feed.json', { meta: feed.meta, items: main.filter(i => i.date >= cut).map(slim) });
 }
+// Kleine Datei für die Hintergrundprüfung der iPhone-App: angegriffene Lücken der letzten 30 Tage, für alle Geräte gleich
+{
+  const from = new Date(now - 30 * DAY).toISOString().slice(0, 10);
+  await writeData('alert.json', { v: 1, generated: feed.meta.generated, items: list.filter(i => i.level === 1 && !i.na && i.date >= from).map(slim) });
+}
 await writeData('feed-dev.json', { items: list.filter(i => i.src === 'ghsa').map(slim) });
 for (const [k, v] of Object.entries(shards)) await writeData(`d/${k}.json`, v);
 

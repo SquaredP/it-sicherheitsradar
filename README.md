@@ -51,7 +51,7 @@ Verständliche Warnungen zu IT-Sicherheitslücken, aktiven Angriffen und Datenle
 | `.github/workflows/feed.yml` | Läuft etwa alle 15 Minuten (stößt sich selbst an; `FEED_CHAIN=off` stoppt das). Secrets `VULNCHECK_TOKEN` (VulnCheck KEV) und `WORDFENCE_TOKEN` (Wordfence Intelligence), beide kostenlos; ohne Secret wird die Quelle übersprungen |
 | `mobile/` | iPhone-App: Capacitor-Hülle um dieselbe Oberfläche (siehe „iPhone-App“) |
 | `.github/workflows/ios.yml` | Baut die iPhone-App und prüft sie im Simulator (Bilder als Artefakt) |
-| Branch `data` | Erzeugte Daten, wird bei jedem Lauf ohne Verlauf ersetzt: `feed.json` (Liste der letzten 31 Tage, für den schnellen Start), `feed-old.json` (älter, bis 12 Monate, im Hintergrund und nur bei Änderung neu geladen), `feed-dev.json` (Open-Source-Pakete), `d/NN.json` (Details), `breaches.json` (Datenlecks) |
+| Branch `data` | Erzeugte Daten, wird bei jedem Lauf ohne Verlauf ersetzt: `feed.json` (Liste der letzten 31 Tage, für den schnellen Start), `feed-old.json` (älter, bis 12 Monate, im Hintergrund und nur bei Änderung neu geladen), `feed-dev.json` (Open-Source-Pakete), `alert.json` (nur aktuell angegriffene Lücken, für die iPhone-App), `d/NN.json` (Details), `breaches.json` (Datenlecks) |
 
 ## iPhone-App (in Vorbereitung)
 
@@ -59,6 +59,7 @@ Noch nicht im App Store; offene Schritte stehen in [Issue #4](https://github.com
 
 - Oberfläche wie auf der Website, die Dateien liegen aber in der App. Meldungen kommen weiter aus dem Branch `data`. Dessen Format darf sich deshalb nur so ändern, dass ältere App-Versionen es noch lesen können.
 - **Nur freigegebene Quellen:** `mobile/sources.json` listet die Quellen der Store-Fassung. Was dort nicht steht, erscheint in der App nicht (Freigaben: [Issue #14](https://github.com/SquaredP/it-sicherheitsradar/issues/14)). Die Website zeigt weiter alle.
+- **Mitteilungen ohne Server:** Der Datenlauf schreibt `alert.json` (alle angegriffenen Lücken der letzten 30 Tage, für alle Geräte gleich). Das iPhone lädt die Datei im Hintergrund (`Warnungen.swift`) und vergleicht sie selbst mit der Auswahl (`mobile/check.js`). Die Regeln kommen beim Bauen aus den mit `@pruefung` markierten Abschnitten in `app.js`, sind also dieselben wie in „Für mich“. Den Zeitpunkt der Prüfung bestimmt iOS.
 - Ohne Cloudflare-Statistik. Auswahl und Markierungen werden zusätzlich im App-Speicher gesichert, weil iOS den Web-Speicher leeren kann.
 - Bauen (Node 24, für den letzten Schritt Mac mit Xcode 26): `cd mobile && npm ci && npm run sync && npx cap open ios`
 
